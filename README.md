@@ -4,6 +4,7 @@
 Rust + Bevy 0.20.1、Windows。まだ土台の段階（M0）です。
 
 ![厨房](shots/kitchen.jpg)
+![ネタ12種](shots/menu.jpg)
 ![客席](shots/hall.jpg)
 
 ## 遊ぶ
@@ -41,4 +42,5 @@ cargo run --release -p game
 - 決めごとは [CLAUDE.md](CLAUDE.md)、最初の設計は [DESIGN.md](DESIGN.md)。食い違うときは CLAUDE.md が優先
 - 作り方の土台は [gamebase](https://github.com/choko510/gamebase)
 - `tools/test.sh` で lint と全テスト、`tools/shots.sh` で決まった視点の撮影
+- `tools/bake.sh` で、ステンレスなどに映り込む絵を撮り直す（店の形、素材、灯りを変えたら）
 - 素材の入手元と規約は [assets/LICENSES.md](assets/LICENSES.md)

@@ -197,6 +197,23 @@ fn 好きな並びにでき壊れた並びは受けない() {
 }
 
 #[test]
+fn 前の版の並びには足りないネタだけを足す() {
+    let mut old: Case = [None; PLACES];
+    (old[0], old[1], old[17]) = (Some(Neta::Tamago), Some(Neta::Maguro), Some(Neta::Salmon));
+    let new = World::complete(old);
+    assert_eq!((new[0], new[1], new[17]), (old[0], old[1], old[17]), "置いてあった物は動かさない");
+    let mut w = World::new(1);
+    for act in w.arrange(new) {
+        ok(&mut w, act);
+    }
+    assert_eq!(w.case, new);
+    // 同じネタが2つあっても、1つにする
+    let twice = World::complete([Some(Neta::Ebi); PLACES]);
+    assert!(!World::new(1).arrange(twice).is_empty());
+    assert_eq!(World::complete(CASE), CASE);
+}
+
+#[test]
 fn ターンテーブルが満杯だとロボットは止まる() {
     let mut w = World::new(1);
     for _ in 0..PRESS * 20 {

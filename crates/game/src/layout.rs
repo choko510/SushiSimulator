@@ -152,6 +152,13 @@ pub enum Room {
     Kitchen,
     Hall,
 }
+/// 部屋の箱（小さいほうの角と、大きいほうの角）
+pub fn room_box(r: Room) -> (Vec3, Vec3) {
+    match r {
+        Room::Kitchen => (Vec3::new(X0, 0.0, 0.0), Vec3::new(X1, CEIL, Z1)),
+        Room::Hall => (HALL_LO, HALL_HI),
+    }
+}
 pub fn room(z: f32) -> Room {
     if z > HALL_Z / 2.0 { Room::Kitchen } else { Room::Hall }
 }

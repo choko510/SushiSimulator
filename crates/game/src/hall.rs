@@ -45,7 +45,7 @@ pub fn spawn(mut commands: Commands, look: Res<Look>, mut meshes: ResMut<Assets<
         b.spawn(p, &look, &mut meshes);
         let warm = Color::linear_rgb(1.0, 0.86, 0.68);
         for (i, (x, z)) in [(-2.2, -2.8), (-2.2, -6.0), (-2.2, -9.2), (3.2, -2.8), (3.2, -6.0), (3.2, -9.2)].into_iter().enumerate() {
-            p.spawn(down_light(v(HALL_DX + x, HALL_HI.y - 0.05, z), 19_000.0, warm, i % 3 != 2));
+            p.spawn(down_light(v(HALL_DX + x, HALL_HI.y - 0.05, z), 36_000.0, warm, i % 3 != 2));
         }
         // 窓からの昼の光
         for z in [-3.6, -6.6, -9.4] {

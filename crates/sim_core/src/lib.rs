@@ -32,13 +32,13 @@ pub const PAN: u16 = 32;
 pub const PLACES: usize = 18;
 /// ネタケースの並び。左上から右へ、上の段から下の段へ。空いた場所もある
 pub type Case = [Option<Neta>; PLACES];
-/// はじめの並び。どの段も、まん中の2か所に置く
+/// はじめの並び。どの段も、まん中の4か所に置く
 pub const CASE: Case = {
     use Neta::*;
     [
-        None, None, Some(Maguro), Some(Salmon), None, None,
-        None, None, Some(Ebi), Some(Hamachi), None, None,
-        None, None, Some(Ika), Some(Tamago), None, None,
+        None, Some(Maguro), Some(Hamachi), Some(Aji), Some(Tako), None,
+        None, Some(Salmon), Some(Aburi), Some(Ebi), Some(Unagi), None,
+        None, Some(Ika), Some(Tamago), Some(Ikura), Some(Negitoro), None,
     ]
 };
 /// 積んでおける皿
@@ -63,20 +63,46 @@ pub enum Neta {
     Hamachi,
     Ika,
     Tamago,
+    Aburi,
+    Aji,
+    Tako,
+    Unagi,
+    Ikura,
+    Negitoro,
 }
 impl Neta {
-    pub const ALL: [Neta; 6] = [Neta::Maguro, Neta::Salmon, Neta::Ebi, Neta::Hamachi, Neta::Ika, Neta::Tamago];
+    pub const ALL: [Neta; 12] = {
+        use Neta::*;
+        [Maguro, Salmon, Ebi, Hamachi, Ika, Tamago, Aburi, Aji, Tako, Unagi, Ikura, Negitoro]
+    };
     pub const N: usize = Self::ALL.len();
     pub fn name(self) -> &'static str {
-        ["まぐろ", "サーモン", "えび", "はまち", "いか", "玉子"][self as usize]
+        match self {
+            Neta::Maguro => "まぐろ",
+            Neta::Salmon => "サーモン",
+            Neta::Ebi => "えび",
+            Neta::Hamachi => "はまち",
+            Neta::Ika => "いか",
+            Neta::Tamago => "玉子",
+            Neta::Aburi => "炙りサーモン",
+            Neta::Aji => "あじ",
+            Neta::Tako => "たこ",
+            Neta::Unagi => "うなぎ",
+            Neta::Ikura => "いくら",
+            Neta::Negitoro => "ネギトロ",
+        }
     }
     /// 1皿の値段（円）
     pub fn price(self) -> i64 {
-        [180, 150, 150, 180, 130, 110][self as usize]
+        [180, 150, 150, 180, 130, 110, 180, 150, 150, 260, 260, 180][self as usize]
     }
     /// 切り身1枚の仕入れ値（円）
     pub fn cost(self) -> i64 {
-        [35, 28, 26, 34, 20, 12][self as usize]
+        [35, 28, 26, 34, 20, 12, 30, 22, 27, 55, 55, 30][self as usize]
+    }
+    /// のりで巻く、軍艦か
+    pub fn gunkan(self) -> bool {
+        matches!(self, Neta::Ikura | Neta::Negitoro)
     }
 }
 /// シャリ1貫の仕入れ値（円）
@@ -455,6 +481,24 @@ impl World {
     /// このネタが、ケースの何番目の場所にあるか
     pub fn place(&self, neta: Neta) -> usize {
         self.case.iter().position(|n| *n == Some(neta)).unwrap_or(0)
+    }
+
+    /// 前の版の並びに、足りないネタを空いた場所へ足す。はじめの並びと同じ場所が空いていれば、そこに置く
+    pub fn complete(mut c: Case) -> Case {
+        for i in 0..PLACES {
+            if c[i].is_some_and(|n| c[..i].contains(&Some(n))) {
+                c[i] = None;
+            }
+        }
+        for n in Neta::ALL {
+            if !c.contains(&Some(n)) {
+                let home = CASE.iter().position(|x| *x == Some(n)).filter(|p| c[*p].is_none());
+                if let Some(p) = home.or_else(|| c.iter().position(|x| x.is_none())) {
+                    c[p] = Some(n);
+                }
+            }
+        }
+        c
     }
 
     /// ケースを、この並びにするための命令。どのネタも1つずつある並びでなければ、受けない

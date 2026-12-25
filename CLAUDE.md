@@ -20,7 +20,7 @@
 - `DESIGN.md` の「作らないもの」にある客席側の操作（客として遊ぶ）は、今も作らない
 
 ## 今の段階
-**M0（土台）**。段階の終わりは人が決める。今の段階にない機能は作らず、案は `IDEAS.md` に1行で。
+**フェーズ2（画質の向上と、ネタの追加）**。M0（土台）は 2026-12-26 に人が終わりとした。音、手触り、通信は後。段階の終わりは人が決める。今の段階にない機能は作らず、案は `IDEAS.md` に1行で。
 
 ## 変えない方針
 - 実在の会社名、型番、ロゴ、機械の外観は使わない（目標の写真のロボットには実在の名前が写っている。まねしない）
@@ -51,6 +51,7 @@ docs/             目標の写真
 tools/test.sh                                        # clippy と全テスト
 cargo run --release -p game                          # 遊ぶ
 tools/shots.sh [視点,視点]                           # 組み立てて、通ったときだけ撮影（shots/work/）
+tools/bake.sh                                        # 映り込みの絵を撮り直す（形、素材、灯りを変えたら）
 cargo run --release -p game -- --bench [視点]        # 処理時間（bench/latest.md）
 cargo run --release -p game -- --bot 3 --speed 8     # 3皿出すまで自動で遊ぶ
 cargo run --release -p game -- --bot 3 --record replays/x.ron

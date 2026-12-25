@@ -1,5 +1,6 @@
 //! 寿司ゲーム（仮名 sushisim）。回転寿司の裏の厨房を回す。
 
+mod bake;
 mod bot;
 mod hall;
 mod kitchen;
@@ -33,6 +34,8 @@ pub enum Step {
 pub struct Args {
     /// 決まった視点を撮影する。視点の名前で絞れる
     shots: Option<Option<String>>,
+    /// 映り込みの絵を撮る
+    bake: bool,
     /// 処理時間を測る
     bench: Option<Option<String>>,
     /// 自動で、この皿の数を出すまで遊ぶ
@@ -52,6 +55,7 @@ impl Args {
             let number = value.as_ref().and_then(|s| s.parse().ok());
             match s.as_str() {
                 "--shots" => a.shots = Some(value),
+                "--bake" => a.bake = true,
                 "--bench" => a.bench = Some(value),
                 "--bot" => a.bot = Some(number.unwrap_or(1)),
                 "--record" => a.record = value,
@@ -66,7 +70,7 @@ impl Args {
     }
     /// カメラを直接動かす起動か
     pub fn staged(&self) -> bool {
-        self.shots.is_some() || self.bench.is_some()
+        self.shots.is_some() || self.bench.is_some() || self.bake
     }
     /// 人が遊ばない起動か
     pub fn auto(&self) -> bool {
@@ -74,7 +78,10 @@ impl Args {
     }
 }
 
-/// 素材のフォルダ。配ったときは exe の隣、開発中は作業フォルダの中にある
+/// 素材のフォルダ
+#[derive(Resource)]
+pub struct Folder(pub PathBuf);
+/// 素材のフォルダを探す。配ったときは exe の隣、開発中は作業フォルダの中にある
 fn assets() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let here = std::env::current_dir().ok()?;
@@ -114,7 +121,7 @@ fn main() {
     if let Some(file) = case {
         app.insert_resource(file);
     }
-    app.insert_resource(player::Feel::load(&assets))
+    app.insert_resource(player::Feel::load(&assets)).insert_resource(Folder(assets))
         .insert_resource(game)
         .insert_resource(sim::Me(0))
         .insert_resource(ClearColor(Color::BLACK))
@@ -133,6 +140,9 @@ fn main() {
         .add_systems(Startup, (kitchen::spawn, hall::spawn));
     if let Some(only) = &args.shots {
         app.add_plugins(shots::ShotsPlugin(only.clone()));
+    }
+    if args.bake {
+        app.add_plugins(bake::BakePlugin);
     }
     if let Some(only) = &args.bench {
         app.add_plugins(shots::BenchPlugin(only.clone()));

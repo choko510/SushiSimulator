@@ -38,7 +38,7 @@ pub fn spawn(mut commands: Commands, look: Res<Look>, mut meshes: ResMut<Assets<
             b.spawn(p, &look, &mut meshes);
             for (i, t) in TUBES.iter().enumerate() {
                 let c = Color::linear_rgb(0.98, 1.0, 0.97);
-                p.spawn(down_light(v(t.0, CEIL - 0.06, t.1), 17_000.0, c, i < 3));
+                p.spawn(down_light(v(t.0, CEIL - 0.06, t.1), 24_000.0, c, i < 3));
             }
             // ネタケースの中の灯り
             for x in [CASE_MID - 0.42, CASE_MID + 0.42] {

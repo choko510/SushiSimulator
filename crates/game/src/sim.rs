@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
-use sim_core::{Act, Case, Cmd, Event, HZ, Neta, SPOTS, World as Sim, guide};
+use sim_core::{Act, Case, Cmd, Dish, Event, Kan, HZ, Neta, SPOTS, World as Sim, guide};
 use std::path::{Path, PathBuf};
 
 #[derive(Resource)]
@@ -52,7 +52,7 @@ impl Game {
         let Ok(text) = std::fs::read_to_string(&file.0) else { return };
         match ron::from_str(&text) {
             Ok(want) => {
-                for act in self.world.arrange(want) {
+                for act in self.world.arrange(Sim::complete(want)) {
                     self.push(player, act);
                 }
             }
@@ -75,6 +75,16 @@ impl Game {
     pub fn shift(&mut self, neta: Neta, place: u8) {
         let tick = self.world.tick;
         self.world.step(&mut vec![Cmd { tick, player: 3, seq: 0, act: Act::Move { neta, place } }]);
+    }
+    /// 撮影用に、全部のネタを1皿ずつ台に並べる。撮影のための止まった世界なので、数は合わせない
+    pub fn lineup(&mut self) {
+        self.world.spots = [None; SPOTS];
+        // 手前の2列に、左から6皿ずつ
+        let mut order: Vec<usize> = (0..SPOTS).filter(|i| (-1.0..0.28).contains(&crate::layout::spot(*i).x)).collect();
+        order.sort_by_key(|i| (i / (SPOTS / 3), (crate::layout::spot(*i).x * 1000.0) as i32));
+        for (n, i) in Neta::ALL.into_iter().zip(order) {
+            self.world.spots[i] = Some(Dish { kan: [Some(Kan(Some(n))); 2] });
+        }
     }
     /// 撮影用に、空いている置き場を全部、皿で埋める
     pub fn fill_spots(&mut self) {

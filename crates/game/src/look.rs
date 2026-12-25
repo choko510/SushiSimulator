@@ -10,6 +10,7 @@ use bevy::{
     core_pipeline::tonemapping::Tonemapping,
     image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor},
     math::Affine2,
+    light::ParallaxCorrection,
     pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel},
     post_process::bloom::Bloom,
     prelude::*,
@@ -153,7 +154,17 @@ fn steel() -> Image {
         let (u, v) = (x as f32 / 512.0, y as f32 / 512.0);
         let hair = cloud(u, v, 3, 256, 1) * 0.5 + cloud(u, v, 7, 512, 2) * 0.5;
         let wipe = cloud(u, v, 4, 3, 3) * 0.6 + cloud(u, v, 9, 7, 4) * 0.4;
-        [1.0, 0.72 + hair * 0.20 + wipe * 0.06, 1.0]
+        [1.0, 0.80 + hair * 0.10 + wipe * 0.06, 1.0]
+    })
+}
+/// 磨き目の凹凸。目に沿った向き（u）にはなめらかで、横切る向きに細かく波打つので、映り込みが目を横切って伸びる
+fn brushed() -> Image {
+    picture(512, false, |x, y| {
+        let (u, v) = (x as f32 / 512.0, y as f32 / 512.0);
+        let hair = cloud(u, v, 2, 512, 31) * 0.75 + cloud(u, v, 5, 256, 32) * 0.25 - 0.5;
+        // 板のわずかなゆがみ
+        let bend = |s| cloud(u, v, 3, 3, s) - 0.5;
+        [0.5 + bend(33) * 0.0015, 0.5 + hair * 0.06 + bend(34) * 0.0015, 1.0]
     })
 }
 
@@ -207,36 +218,48 @@ fn wood() -> Image {
     })
 }
 
-/// 部屋を箱に見立てて、中央から見回した明るさ（cd/m²）。ステンレスの映り込みと、まわりからの光になる
-fn surround(lo: Vec3, hi: Vec3, eye: Vec3, glow: impl Fn(Vec3, Vec3) -> Vec3) -> Image {
-    const N: usize = 128;
-    let mut data = Vec::with_capacity(N * N * 6 * 8);
-    for face in 0..6 {
-        for y in 0..N {
-            for x in 0..N {
-                let (a, b) = ((x as f32 + 0.5) / N as f32 * 2.0 - 1.0, (y as f32 + 0.5) / N as f32 * 2.0 - 1.0);
-                // 6つの面の向き（+x -x +y -y +z -z）。左手系で並ぶので、Bevy は読むときに z を裏返す
-                let d = match face {
-                    0 => Vec3::new(1.0, -b, -a),
-                    1 => Vec3::new(-1.0, -b, a),
-                    2 => Vec3::new(a, 1.0, b),
-                    3 => Vec3::new(a, -1.0, -b),
-                    4 => Vec3::new(a, -b, 1.0),
-                    _ => Vec3::new(-a, -b, -1.0),
-                };
-                let d = (d * Vec3::new(1.0, 1.0, -1.0)).normalize();
-                let t = [0, 1, 2].map(|i| (if d[i] > 0.0 { hi[i] - eye[i] } else { lo[i] - eye[i] }) / d[i]);
-                let k = (0..3).min_by(|a, b| t[*a].total_cmp(&t[*b])).unwrap_or(1);
-                let mut n = Vec3::ZERO;
-                n[k] = -d[k].signum();
-                let c = glow(eye + d * t[k], n);
-                for v in [c.x, c.y, c.z, 1.0] {
-                    data.extend(half::f16::from_f32(v).to_le_bytes());
-                }
+/// 映り込みの絵の、1面の大きさ
+pub const FACE: usize = 128;
+/// 絵の面（+x -x +y -y +z -z）と、その中の場所（0〜1）が指す向き。左手系で並ぶので、Bevy は読むときに z を裏返す
+pub fn cube_dirs(face: usize, at: Vec2) -> Vec3 {
+    let (a, b) = (at.x * 2.0 - 1.0, at.y * 2.0 - 1.0);
+    let d = match face {
+        0 => Vec3::new(1.0, -b, -a),
+        1 => Vec3::new(-1.0, -b, a),
+        2 => Vec3::new(a, 1.0, b),
+        3 => Vec3::new(a, -1.0, -b),
+        4 => Vec3::new(a, -b, 1.0),
+        _ => Vec3::new(-a, -b, -1.0),
+    };
+    (d * Vec3::new(1.0, 1.0, -1.0)).normalize()
+}
+
+/// 部屋を見回した明るさ（cd/m²）。ステンレスの映り込みと、まわりからの光になる。
+/// 撮った絵（bake.rs）があればそれを使い、なければ部屋を箱に見立てて計算する
+fn surround(baked: &std::path::Path, (lo, hi): (Vec3, Vec3), glow: impl Fn(Vec3, Vec3) -> Vec3) -> Image {
+    let mut data = Vec::with_capacity(FACE * FACE * 6 * 8);
+    let one = half::f16::ONE.to_le_bytes();
+    if let Some(b) = std::fs::read(baked).ok().filter(|b| b.len() == FACE * FACE * 6 * 6) {
+        for rgb in b.as_chunks::<6>().0 {
+            data.extend(rgb);
+            data.extend(one);
+        }
+    } else {
+        let eye = (lo + hi) / 2.0;
+        for i in 0..FACE * FACE * 6 {
+            let at = Vec2::new((i % FACE) as f32 + 0.5, (i / FACE % FACE) as f32 + 0.5) / FACE as f32;
+            let d = cube_dirs(i / FACE / FACE, at);
+            let t = [0, 1, 2].map(|i| (if d[i] > 0.0 { hi[i] - eye[i] } else { lo[i] - eye[i] }) / d[i]);
+            let k = (0..3).min_by(|a, b| t[*a].total_cmp(&t[*b])).unwrap_or(1);
+            let mut n = Vec3::ZERO;
+            n[k] = -d[k].signum();
+            let c = glow(eye + d * t[k], n);
+            for v in [c.x, c.y, c.z, 1.0] {
+                data.extend(half::f16::from_f32(v).to_le_bytes());
             }
         }
     }
-    let size = Extent3d { width: N as u32, height: N as u32, depth_or_array_layers: 6 };
+    let size = Extent3d { width: FACE as u32, height: FACE as u32, depth_or_array_layers: 6 };
     let mut img = Image::new(size, TextureDimension::D2, data, TextureFormat::Rgba16Float, RenderAssetUsages::all());
     img.texture_view_descriptor =
         Some(TextureViewDescriptor { dimension: Some(TextureViewDimension::Cube), ..default() });
@@ -289,6 +312,7 @@ pub fn setup(
     mut images: ResMut<Assets<Image>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     signs: Res<crate::signs::Signs>,
+    folder: Res<crate::Folder>,
 ) {
     let base = StandardMaterial::default;
     // 光る面も、ほかと同じ露出で写す。既定の 0 だと、露出が掛からず真っ白に飛ぶ
@@ -306,9 +330,10 @@ pub fn setup(
             base_color: Color::linear_rgb(0.62, 0.61, 0.59),
             metallic: 1.0,
             // anisotropy_strength（磨き目の向き）は、灯りの近くで真っ白に飛ぶので使わない。磨き目は粗さの絵で出す
-            perceptual_roughness: 0.46,
+            perceptual_roughness: 0.44,
+            normal_map_texture: Some(images.add(brushed())),
             metallic_roughness_texture: Some(steel),
-            uv_transform: scale(0.5),
+            uv_transform: scale(0.28),
             ..base()
         },
         rough(0.62, 0.45),
@@ -342,29 +367,48 @@ pub fn setup(
     debug_assert_eq!(list.len(), MATS);
     let look = Look {
         mats: list.into_iter().map(|m| mats.add(m)).collect(),
-        rice: mats.add(rough(0.46, 0.5)),
-        // 切り身。表面の水気を、薄いつやの層で出す
-        fish: mats.add(StandardMaterial { clearcoat: 0.8, clearcoat_perceptual_roughness: 0.14, ..rough(0.42, 0.5) }),
+        rice: mats.add(rough(0.40, 0.5)),
+        // ネタ。水気は粗さの低さだけで出す。つやの層（clearcoat）を重ねると、色が白っぽく沈む
+        fish: mats.add(rough(0.27, 0.5)),
         mark: mats.add(StandardMaterial {
             base_color: Color::BLACK,
             emissive: LinearRgba::rgb(900.0, 520.0, 60.0),
             emissive_exposure_weight: 1.0,
             ..base()
         }),
-        kitchen_env: images.add(surround(
-            Vec3::new(X0, 0.0, 0.0),
-            Vec3::new(X1, CEIL, Z1),
-            Vec3::new(0.2, 1.35, 1.5),
-            kitchen_glow,
-        )),
-        hall_env: images.add(surround(HALL_LO, HALL_HI, Vec3::new(HALL_DX + 0.5, 1.4, -6.0), hall_glow)),
+        kitchen_env: images.add(surround(&folder.0.join("env/kitchen.bin"), room_box(Room::Kitchen), kitchen_glow)),
+        hall_env: images.add(surround(&folder.0.join("env/hall.bin"), room_box(Room::Hall), hall_glow)),
     };
+    let light = |i: &Handle<Image>| GeneratedEnvironmentMapLight { environment_map: i.clone(), intensity: 1.0, ..default() };
+    // 部屋の箱に合わせて、映る場所を正す。箱の面が壁や天井とぴったり重なると、丸めの誤差で当たる面が
+    // 入れ替わってまだらになるので、少し外へ出す（SKIN）。効く範囲は、それより外まで取る（PAD）
+    const SKIN: f32 = 0.02;
+    const PAD: f32 = 0.10;
+    for (r, env) in [(Room::Kitchen, &look.kitchen_env), (Room::Hall, &look.hall_env)] {
+        let (lo, hi) = room_box(r);
+        let size = hi - lo;
+        commands.spawn((
+            LightProbe::default(),
+            light(env),
+            ParallaxCorrection::Custom((size + SKIN * 2.0) / (size + PAD * 2.0) * 0.5),
+            Transform::from_translation((lo + hi) / 2.0).with_scale(size + PAD * 2.0),
+        ));
+    }
+    commands.insert_resource(Eyeless { exposure: EXPOSURE, env: [light(&look.kitchen_env), light(&look.hall_env)] });
     commands.insert_resource(look);
 }
+/// 映り込みを撮るカメラに要るもの
+#[derive(Resource)]
+pub struct Eyeless {
+    pub exposure: Exposure,
+    pub env: [GeneratedEnvironmentMapLight; 2],
+}
+/// 厨房の明るさは約600ルクス。露出はそれに合わせる
+const EXPOSURE: Exposure = Exposure { ev100: 7.4 };
 /// 客席の床の山形を、通路に対して斜めに見せる
 const FRAC: f32 = std::f32::consts::FRAC_PI_4;
 
-/// 厨房の明るさは約600ルクス。露出はそれに合わせる
+/// 遊ぶ人の目
 pub fn camera(look: &Look, fov: f32) -> impl Bundle {
     (
         Camera3d::default(),
@@ -376,12 +420,12 @@ pub fn camera(look: &Look, fov: f32) -> impl Bundle {
             far: 40.0,
             ..default()
         }),
-        Exposure { ev100: 8.0 },
-        Tonemapping::AgX,
-        // AgX は色が落ち着きすぎて、魚がおいしそうに見えない
+        EXPOSURE,
+        // AgX は魚の色が白っぽく抜ける。4つを同じ視点で撮り比べ、目標の写真にいちばん近いものにした
+        Tonemapping::AcesFitted,
         ColorGrading::with_identical_sections(
-            ColorGradingGlobal { post_saturation: 1.12, ..default() },
-            ColorGradingSection { contrast: 1.05, ..default() },
+            ColorGradingGlobal { post_saturation: 0.96, ..default() },
+            ColorGradingSection::default(),
         ),
         Bloom { intensity: 0.06, ..Bloom::NATURAL },
         TemporalAntiAliasing::default(),
