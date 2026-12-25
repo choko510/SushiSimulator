@@ -49,7 +49,11 @@ pub fn spot(i: usize) -> Vec3 {
     Vec3::new(-0.36 + col * 0.206, COUNTER_Y, COUNTER_Z - 0.105 - row as f32 * 0.178)
 }
 
-pub const BIN: Vec3 = Vec3::new(1.12, COUNTER_Y, 0.68);
+/// ゴミ箱。作業するときの立ち位置の、すぐ後ろの床。振り向けば手が届く
+pub const BIN: Vec3 = Vec3::new(-0.36, 0.0, 2.16);
+/// 口の、ふちまでの半分の大きさと高さ
+pub const BIN_HALF: Vec2 = Vec2::new(0.206, 0.149);
+pub const BIN_TOP: f32 = 0.612;
 
 /// 注文のモニター。中心と、画面の半分の大きさ
 pub const MONITOR: Vec3 = Vec3::new(1.27, 1.47, 0.16);
@@ -148,7 +152,10 @@ pub fn start(player: u8) -> Vec3 {
 }
 
 /// 歩けない所（x の幅、z の幅）
-const KITCHEN_BLOCKS: [(Vec2, Vec2); 1] = [(Vec2::new(0.9, X1), Vec2::new(2.45, Z1))];
+const KITCHEN_BLOCKS: [(Vec2, Vec2); 2] = [
+    (Vec2::new(0.9, X1), Vec2::new(2.45, Z1)),
+    (Vec2::new(BIN.x - BIN_HALF.x, BIN.x + BIN_HALF.x), Vec2::new(BIN.z - BIN_HALF.y, BIN.z + BIN_HALF.y)),
+];
 const HALL_BLOCKS: [(Vec2, Vec2); 3] = [
     (Vec2::new(0.22, SPINE_X.0), Vec2::new(-10.95, HALL_Z)),
     (Vec2::new(SPINE_X.0, 3.45), Vec2::new(SPINE_END, HALL_Z)),
@@ -281,7 +288,6 @@ mod tests {
             for s in STACKS {
                 assert!(a.distance(s) > r * 2.0 + 0.02, "置き場 {i} と皿の山");
             }
-            assert!(a.distance(BIN) > r + 0.102, "置き場 {i} と捨て口");
             assert!(a.xz().distance(ROBOT.xz()) > r + 0.200, "置き場 {i} とロボット");
             // 作業台の手前のふちと、ケースの間に収まる
             assert!(a.z + r < COUNTER_Z && a.z - r > 0.42, "置き場 {i} {a}");
@@ -291,6 +297,18 @@ mod tests {
             assert!(s.x - r > ROBOT.x + 0.23 + 0.01 && s.x + r < CASE_X.0 - 0.0125 - 0.01, "皿の山 {s}");
             assert!(s.xz().distance(ROBOT.xz()) > r + 0.200);
         }
+    }
+
+    #[test]
+    fn ゴミ箱は振り向けば届き通り道をふさがない() {
+        // 作業台に付いて立ったときの目から、ゴミ箱の口まで
+        let stand = walk(Vec3::new(BIN.x, 0.0, COUNTER_Z));
+        let far = (BIN + Vec3::Y * BIN_TOP).distance(stand + Vec3::Y * EYE);
+        assert!(far < crate::player::Feel::default().reach * 0.9, "{far}m");
+        // 作業台とゴミ箱の間に、人が横切れる幅がある
+        assert!(BIN.z - BIN_HALF.y - BODY - stand.z > 0.45);
+        // ゴミ箱の中には立てない
+        assert!((walk(BIN) - BIN).length() > BODY);
     }
 
     #[test]

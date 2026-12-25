@@ -139,7 +139,7 @@ pub fn targets(r: Room) -> Vec<Target> {
     for i in 0..LANES {
         put(flat(using(What::Lane(i as u8)), lane(i) + Vec3::Y * 0.02, 0.12, Vec2::new(0.10, 0.10)));
     }
-    put(flat(using(What::Bin), BIN + Vec3::Y * 0.012, 0.10, Vec2::splat(0.105)));
+    put(flat(using(What::Bin), BIN + Vec3::Y * (BIN_TOP + 0.012), 0.19, BIN_HALF + 0.008));
     v
 }
 

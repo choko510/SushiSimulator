@@ -213,6 +213,7 @@ fn describe(thing: Thing, w: &Sim, me: u8, here: crate::layout::Room) -> String 
     let act = what.act(w);
     let mut s = match act.map(|a| w.can(me, a)) {
         Some(Ok(())) => format!("{main}{left}"),
+        Some(Err(_)) if what == What::Bin => "ゴミ箱（捨てる物を持っていません）".into(),
         Some(Err(why)) => format!("{}{left}", why.text()),
         None => format!("今はありません{left}"),
     };

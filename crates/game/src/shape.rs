@@ -161,6 +161,48 @@ impl Geo {
         self
     }
 
+    /// 角の丸い四角を、高さを変えて重ねた形（ゴミ箱など）。断面は（半分の大きさ、角の丸み、高さ）。
+    /// `lathe` と同じく、底の中心から、外、上、内側の順に並べる
+    pub fn loft(&mut self, at: Vec3, rings: &[(Vec2, f32, f32)], c: Rgb) -> &mut Self {
+        const ARC: usize = 6;
+        // 輪の上の点と、外向き。角ごとに円弧を描き、間はまっすぐつながる
+        let ring = |(h, r, y): (Vec2, f32, f32)| -> Vec<(Vec3, Vec2)> {
+            let r = r.min(h.min_element());
+            let corners = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)];
+            let mut v: Vec<(Vec3, Vec2)> = vec![];
+            for (k, (sx, sz)) in corners.into_iter().enumerate() {
+                for i in 0..=ARC {
+                    let d = Vec2::from_angle((k as f32 + i as f32 / ARC as f32) * TAU / 4.0);
+                    let p = Vec2::new(sx, sz) * (h - r) + d * r;
+                    v.push((Vec3::new(p.x, y, p.y), d));
+                }
+            }
+            v.push(v[0]);
+            v
+        };
+        let out = |i: usize| {
+            let (a, b) = (rings[i], rings[i + 1]);
+            let d = Vec2::new(b.0.x - a.0.x, b.2 - a.2).normalize_or(Vec2::Y);
+            Vec2::new(d.y, -d.x)
+        };
+        for k in 0..rings.len() - 1 {
+            let own = out(k);
+            let blend = |o: Option<Vec2>| o.filter(|o| o.dot(own) > 0.6).map_or(own, |o| (o + own).normalize());
+            let n0 = blend(k.checked_sub(1).map(out));
+            let n1 = blend((k + 2 < rings.len()).then(|| out(k + 1)));
+            let (low, high) = (ring(rings[k]), ring(rings[k + 1]));
+            let start = self.pos.len();
+            for (a, b) in low.iter().zip(&high) {
+                for ((p, d), n) in [(a, n0), (b, n1)] {
+                    let t = Vec3::new(-d.y, 0.0, d.x);
+                    self.point(at + *p, Vec3::new(d.x * n.x, n.y, d.y * n.x), t, Vec2::new(p.x + p.z, p.y), c);
+                }
+            }
+            self.grid(start, 2, low.len());
+        }
+        self
+    }
+
     /// 横向きの丸棒（手すり、取っ手）
     pub fn rod(&mut self, a: Vec3, b: Vec3, r: f32, c: Rgb) -> &mut Self {
         let old = self.at;

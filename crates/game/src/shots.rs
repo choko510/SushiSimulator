@@ -34,6 +34,8 @@ pub fn views() -> Vec<View> {
         v("sushi", [-0.22, 1.14, 1.18], [-0.26, 0.87, 0.85]),
         v("lanes", [1.75, 1.56, 1.35], [2.02, 1.32, 0.0]),
         v("kitchen_back", [2.6, 1.70, 0.95], [-1.6, 0.95, 2.4]),
+        // 作業台を背にして見た、ゴミ箱。選んでいる印も写す
+        v("bin", [-0.95, 1.56, 1.25], [-0.36, 0.42, 2.16]),
         // 客席。hall1〜4.jpg に近い構図
         v("hall", [-1.55, 1.62, -10.9], [0.75, 0.92, -5.6]),
         v("booth", [-0.72, 1.45, -4.05], [1.30, 0.72, -3.15]),
@@ -92,7 +94,7 @@ fn shoot(
         *t = Transform::from_translation(v.eye).looking_at(v.look, Vec3::Y);
     }
     for mut h in &mut hud {
-        *h = if v.name == "hud" { Visibility::Inherited } else { Visibility::Hidden };
+        *h = if matches!(v.name, "hud" | "bin") { Visibility::Inherited } else { Visibility::Hidden };
     }
     peek.0 = v.name == "peek";
     if !calm.ready() {
