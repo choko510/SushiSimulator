@@ -117,7 +117,7 @@ pub fn targets(r: Room) -> Vec<Target> {
     let mut put = |t: Target| v.push(t);
     let using = Thing::Use;
     let mid = STACKS.iter().sum::<Vec3>() / 3.0;
-    put(flat(using(What::Stack), mid + Vec3::new(0.0, 0.08, 0.0), 0.17, Vec2::new(0.27, 0.15)));
+    put(flat(using(What::Stack), mid + Vec3::new(0.0, 0.08, 0.0), 0.17, Vec2::new(0.085, 0.255)));
     put(flat(using(What::Table), ROBOT + Vec3::Y * 0.012, 0.15, Vec2::splat(0.18)));
     let hopper = Vec3::new(ROBOT.x, 1.55, 0.25);
     put(Target { rot: stand, at: hopper + Vec3::Z * 0.22, ..flat(using(What::Hopper), hopper, 0.20, Vec2::new(0.27, 0.13)) });

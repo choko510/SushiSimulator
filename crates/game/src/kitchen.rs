@@ -137,9 +137,9 @@ fn counter(b: &mut Batch) {
     g.cuboid(v(0.1, COUNTER_Y + 0.04, 0.008), v(X1 - X0, 0.08, 0.016), 0.004, WHITE);
 
     // 下の箱、けこみ
-    b.on(Mat::Matte).cuboid(v(0.1, 0.46, 0.40), v(X1 - X0, 0.68, 0.70), 0.0, DARK);
-    b.on(Mat::Matte).cuboid(v(0.1, 0.06, 0.34), v(X1 - X0, 0.12, 0.62), 0.0, BLACK);
-    let front = 0.757;
+    b.on(Mat::Matte).cuboid(v(0.1, 0.46, COUNTER_Z / 2.0), v(X1 - X0, 0.68, COUNTER_Z - 0.10), 0.0, DARK);
+    b.on(Mat::Matte).cuboid(v(0.1, 0.06, COUNTER_Z / 2.0 - 0.06), v(X1 - X0, 0.12, COUNTER_Z - 0.18), 0.0, BLACK);
+    let front = COUNTER_Z - 0.043;
     // 冷蔵庫の扉と、横の機械の格子
     for (x0, x1, cold) in [(-2.98, -2.30, false), (-2.29, -1.42, false), (-0.92, -0.10, true), (-0.09, 0.73, true), (1.24, 1.86, false), (1.87, 2.50, false), (2.51, 3.18, false)] {
         let (x, w) = ((x0 + x1) / 2.0, x1 - x0 - 0.008);
@@ -164,7 +164,7 @@ fn counter(b: &mut Batch) {
         }
     }
     for x in [-2.9, -1.4, 1.2, 3.1] {
-        b.on(Mat::Steel).rod(v(x, 0.0, 0.70), v(x, 0.13, 0.70), 0.018, WHITE);
+        b.on(Mat::Steel).rod(v(x, 0.0, COUNTER_Z - 0.10), v(x, 0.13, COUNTER_Z - 0.10), 0.018, WHITE);
     }
 }
 
@@ -321,8 +321,8 @@ fn small(b: &mut Batch) {
         b.on(Mat::Gloss).cuboid(v(x, y + 0.044, 0.25), v(0.208, 0.012, 0.158), 0.005, PALE);
     }
     // たたんだ布巾
-    b.on(Mat::Matte).cuboid(v(1.42, COUNTER_Y + 0.008, 0.62), v(0.16, 0.016, 0.10), 0.007, [0.55, 0.62, 0.66]);
-    b.on(Mat::Matte).cuboid(v(1.42, COUNTER_Y + 0.020, 0.62), v(0.155, 0.010, 0.096), 0.005, PALE);
+    b.on(Mat::Matte).cuboid(v(1.42, COUNTER_Y + 0.008, 0.76), v(0.16, 0.016, 0.10), 0.007, [0.55, 0.62, 0.66]);
+    b.on(Mat::Matte).cuboid(v(1.42, COUNTER_Y + 0.020, 0.76), v(0.155, 0.010, 0.096), 0.005, PALE);
 }
 
 /// 手前の台

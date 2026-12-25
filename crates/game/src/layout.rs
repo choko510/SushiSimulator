@@ -13,10 +13,10 @@ pub const Z1: f32 = 3.4;
 pub const CEIL: f32 = 2.6;
 /// 作業台の高さと奥行き
 pub const COUNTER_Y: f32 = 0.85;
-pub const COUNTER_Z: f32 = 0.80;
+pub const COUNTER_Z: f32 = 0.96;
 
 /// ロボットのターンテーブルの中心（上の面）
-pub const ROBOT: Vec3 = Vec3::new(-1.78, 0.985, 0.57);
+pub const ROBOT: Vec3 = Vec3::new(-1.90, 0.985, 0.57);
 const TABLE_R: f32 = 0.125;
 /// ターンテーブルの、`i` 番目のシャリの場所（台が回っていないとき、台の中心から）
 pub fn table_slot(i: usize) -> (Vec3, f32) {
@@ -24,11 +24,11 @@ pub fn table_slot(i: usize) -> (Vec3, f32) {
     (Vec3::new(a.sin() * TABLE_R, 0.0, a.cos() * TABLE_R), a)
 }
 
-/// 皿を積む3か所。作業台の手前を空けるため、ケースの右の壁ぎわに置く
+/// 皿を積む3か所。ロボットとケースの間の、皿1枚分のすき間に、手前から奥へ並べる。手前から減る
 pub const STACKS: [Vec3; 3] =
-    [Vec3::new(0.32, COUNTER_Y, 0.15), Vec3::new(0.50, COUNTER_Y, 0.19), Vec3::new(0.68, COUNTER_Y, 0.15)];
+    [Vec3::new(-1.57, COUNTER_Y, 0.66), Vec3::new(-1.57, COUNTER_Y, 0.49), Vec3::new(-1.57, COUNTER_Y, 0.32)];
 
-/// ネタケース。左どなりのロボットに寄せてある
+/// ネタケース。左どなりのロボットとの間は、皿1枚分だけ空ける
 pub const CASE_X: (f32, f32) = (-1.46, 0.16);
 pub const CASE_MID: f32 = (CASE_X.0 + CASE_X.1) / 2.0;
 pub const TIERS: [f32; 3] = [1.0, 1.29, 1.58];
@@ -40,16 +40,16 @@ pub fn pan(kind: usize, half: usize) -> Transform {
         .with_rotation(Quat::from_rotation_x(PAN_TILT))
 }
 
-/// 皿の置き場。作業台の手前いっぱいに、2列で並ぶ。番号は、まん中から外へ向かって付ける
+/// 皿の置き場。作業台の手前いっぱいに、3列で並ぶ。番号は手前の列から、まん中から外へ向かって付ける
 pub fn spot(i: usize) -> Vec3 {
-    const COLS: usize = SPOTS / 2;
+    const COLS: usize = SPOTS / 3;
     let (n, row) = (i % COLS, i / COLS);
     let side = if n % 2 == 0 { 1.0 } else { -1.0 };
     let col = side * (n as f32 / 2.0 + 0.25).floor() + side * 0.5;
-    Vec3::new(-0.36 + col * 0.206, COUNTER_Y, 0.695 - row as f32 * 0.178)
+    Vec3::new(-0.36 + col * 0.206, COUNTER_Y, COUNTER_Z - 0.105 - row as f32 * 0.178)
 }
 
-pub const BIN: Vec3 = Vec3::new(1.12, COUNTER_Y, 0.56);
+pub const BIN: Vec3 = Vec3::new(1.12, COUNTER_Y, 0.68);
 
 /// 注文のモニター。中心と、画面の半分の大きさ
 pub const MONITOR: Vec3 = Vec3::new(1.27, 1.47, 0.16);
@@ -144,7 +144,7 @@ pub fn door(r: Room) -> (Vec3, Vec3, f32) {
     }
 }
 pub fn start(player: u8) -> Vec3 {
-    Vec3::new((player as usize % PLAYERS) as f32 * 0.6 - 0.4, 0.0, 1.5)
+    Vec3::new((player as usize % PLAYERS) as f32 * 0.6 - 0.4, 0.0, 1.6)
 }
 
 /// 歩けない所（x の幅、z の幅）
@@ -287,7 +287,9 @@ mod tests {
             assert!(a.z + r < COUNTER_Z && a.z - r > 0.42, "置き場 {i} {a}");
         }
         for s in STACKS {
-            assert!(s.x - r > CASE_X.1 && s.x + r < BIN.x - 0.1);
+            // 左はロボットの胴（中心から 0.23）、右はケースの横板
+            assert!(s.x - r > ROBOT.x + 0.23 + 0.01 && s.x + r < CASE_X.0 - 0.0125 - 0.01, "皿の山 {s}");
+            assert!(s.xz().distance(ROBOT.xz()) > r + 0.200);
         }
     }
 
