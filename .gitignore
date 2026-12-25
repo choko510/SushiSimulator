@@ -1,0 +1,10 @@
+/target
+/reference
+/shots/work
+/bench
+/saves
+/error.txt
+__pycache__/
+*.blend1
+# もらった写真。規約が分からないので、リポジトリには入れない
+/docs/ref

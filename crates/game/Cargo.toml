@@ -1,0 +1,28 @@
+[package]
+name = "game"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "寿司ゲーム（仮名 sushisim）本体（Bevy）"
+
+[lints]
+workspace = true
+
+[features]
+# 4人の通信（M2で作る）。M0では、組み立てが通ることだけを確かめる
+net = ["dep:bevy_renet", "dep:renet_netcode"]
+steam = ["net", "dep:renet_steam"]
+
+[dependencies]
+sim_core.workspace = true
+# 土台。gamebase のコードと同じ版に固定
+bevy = { version = "=0.20.1", features = ["dfg_lut", "area_light_luts", "bluenoise_texture"] }
+# 記録（replays/*.ron）の読み書き。Bevy 本体も使っている版
+ron = "0.12"
+serde = { version = "1", features = ["derive"] }
+# まわりの明るさの絵に使う16bit小数。Bevy 本体も使っている版
+half = "2"
+# 通信。bevy 0.20 用の版（DESIGN.md 4章）
+bevy_renet = { version = "=6.0.0", optional = true }
+renet_netcode = { version = "=2.0.1", optional = true }
+renet_steam = { version = "=4.0.0", optional = true }

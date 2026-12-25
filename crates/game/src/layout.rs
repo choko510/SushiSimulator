@@ -1,0 +1,277 @@
+//! 店の配置。厨房と客席の寸法、レーンの道筋、歩ける範囲。
+//!
+//! 厨房は z が正の側、客席は負の側。間に、1m 離した2枚の壁がある。
+//! つながっているのはレーンの口4つだけ。1つずつ箱で仕切り、両側に扉があり、2枚が同時には開かない。
+
+use bevy::prelude::*;
+use sim_core::{COUNTER, LANES, PLAYERS, SPOTS, TABLE};
+
+// ---- 厨房 ----
+pub const X0: f32 = -3.0;
+pub const X1: f32 = 3.2;
+pub const Z1: f32 = 3.4;
+pub const CEIL: f32 = 2.6;
+/// 作業台の高さと奥行き
+pub const COUNTER_Y: f32 = 0.85;
+pub const COUNTER_Z: f32 = 0.80;
+
+/// ロボットのターンテーブルの中心（上の面）
+pub const ROBOT: Vec3 = Vec3::new(-1.78, 0.985, 0.57);
+const TABLE_R: f32 = 0.125;
+/// ターンテーブルの、`i` 番目のシャリの場所（台が回っていないとき、台の中心から）
+pub fn table_slot(i: usize) -> (Vec3, f32) {
+    let a = i as f32 / TABLE as f32 * std::f32::consts::TAU;
+    (Vec3::new(a.sin() * TABLE_R, 0.0, a.cos() * TABLE_R), a)
+}
+
+/// 皿を積む3か所
+pub const STACKS: [Vec3; 3] =
+    [Vec3::new(-1.33, COUNTER_Y, 0.36), Vec3::new(-1.15, COUNTER_Y, 0.48), Vec3::new(-0.965, COUNTER_Y, 0.36)];
+
+/// ネタケース
+pub const CASE_X: (f32, f32) = (-0.74, 0.88);
+pub const TIERS: [f32; 3] = [1.0, 1.29, 1.58];
+pub const PAN_TILT: f32 = 0.30;
+/// ネタ `kind` の、`half`（0か1）枚目のバットの、底の中心
+pub fn pan(kind: usize, half: usize) -> Transform {
+    let col = kind % 2 * 2 + half;
+    Transform::from_xyz(0.07 + (col as f32 - 1.5) * 0.375, TIERS[2 - kind / 2] + 0.045, 0.235)
+        .with_rotation(Quat::from_rotation_x(PAN_TILT))
+}
+
+pub fn spot(i: usize) -> Vec3 {
+    let (col, row) = (i % (SPOTS / 2), i / (SPOTS / 2));
+    Vec3::new(0.07 + (col as f32 - 1.0) * 0.22, COUNTER_Y, 0.525 + row as f32 * 0.178)
+}
+
+pub const BIN: Vec3 = Vec3::new(1.12, COUNTER_Y, 0.56);
+
+/// 注文のモニター。中心と、画面の半分の大きさ
+pub const MONITOR: Vec3 = Vec3::new(1.27, 1.47, 0.16);
+pub const MONITOR_HALF: Vec2 = Vec2::new(0.225, 0.15);
+pub fn monitor() -> Transform {
+    Transform::from_translation(MONITOR).with_rotation(Quat::from_rotation_y(0.12) * Quat::from_rotation_x(-0.10))
+}
+/// モニターの見出しの割合と、注文1行の割合
+pub const HEAD: f32 = 0.20;
+pub const ROW: f32 = 0.20;
+
+// ---- レーン ----
+/// 皿の乗る面の高さ
+pub const LANE_Y: [f32; 2] = [1.06, 1.34];
+/// ボックス席の側、カウンター席の側
+pub const LANE_X: [f32; 2] = [1.87, 2.29];
+/// 口の大きさ
+pub const MOUTH: Vec2 = Vec2::new(0.24, 0.17);
+/// 厨房の中で、皿を置くところ
+pub const DROP_Z: f32 = 0.22;
+/// 2枚の壁の、客席側の面
+pub const HALL_Z: f32 = -1.06;
+pub const WALL: f32 = 0.06;
+/// 口の扉がある所。1枚目は厨房の壁の裏、2枚目は客席の壁の表
+pub const FLAPS: [f32; 2] = [-0.07, HALL_Z - 0.012];
+/// 扉が開くのは、皿の中心がこれより近い間だけ
+pub const FLAP_NEAR: f32 = 0.24;
+
+pub fn lane(i: usize) -> Vec3 {
+    Vec3::new(LANE_X[i % 2], LANE_Y[i / 2], DROP_Z)
+}
+
+/// 発送からの進み（0〜1）で、皿のある所。最後に席のほうへ寄る
+pub fn ride(lane_no: usize, seat: u8, t: f32) -> Vec3 {
+    let from = lane(lane_no);
+    let end = seat_z(seat);
+    let k = (t / 0.92).clamp(0.0, 1.0);
+    // 動き出しと止まるところだけ、ゆっくり
+    let e = 0.12;
+    let v = 1.0 / (1.0 - e);
+    let s = if k < e {
+        v * k * k / (2.0 * e)
+    } else if k > 1.0 - e {
+        1.0 - v * (1.0 - k).powi(2) / (2.0 * e)
+    } else {
+        v * (k - e / 2.0)
+    };
+    let side = if seat <= COUNTER { 0.05 } else { -0.05 };
+    let slide = ((t - 0.90) / 0.10).clamp(0.0, 1.0);
+    Vec3::new(from.x + side * slide * slide * (3.0 - 2.0 * slide), from.y, from.z + (end - from.z) * s)
+}
+/// 皿がここにあるときの、扉の開き（0〜1）
+pub fn flap_open(flap: usize, dish_z: f32) -> f32 {
+    ((1.0 - (dish_z - FLAPS[flap]).abs() / FLAP_NEAR) * 3.0).clamp(0.0, 1.0)
+}
+
+// ---- 客席 ----
+pub const HALL_LO: Vec3 = Vec3::new(-5.6, 0.0, -11.6);
+pub const HALL_HI: Vec3 = Vec3::new(5.2, 2.8, HALL_Z);
+/// 皿の通る台（レーンの島）
+pub const SPINE_X: (f32, f32) = (1.66, 2.50);
+pub const SPINE_END: f32 = -10.9;
+pub const BOOTH: f32 = 1.5;
+pub const STOOL: f32 = 0.86;
+/// 席のまん中
+pub fn seat_z(seat: u8) -> f32 {
+    if seat <= COUNTER {
+        HALL_Z - 0.85 - (seat as f32 - 1.0) * STOOL
+    } else {
+        HALL_Z - 0.95 - (seat as f32 - COUNTER as f32 - 1.0) * BOOTH
+    }
+}
+
+// ---- 人 ----
+pub const EYE: f32 = 1.56;
+pub const BODY: f32 = 0.24;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Room {
+    Kitchen,
+    Hall,
+}
+pub fn room(z: f32) -> Room {
+    if z > HALL_Z / 2.0 { Room::Kitchen } else { Room::Hall }
+}
+/// 従業員用の扉。部屋ごとの、扉のまん中と、出てきたときに立つ所と向き
+pub fn door(r: Room) -> (Vec3, Vec3, f32) {
+    use std::f32::consts::FRAC_PI_2;
+    match r {
+        Room::Kitchen => (Vec3::new(X0 + 0.03, 1.02, 2.2), Vec3::new(X0 + 0.75, 0.0, 2.0), -FRAC_PI_2 * 0.75),
+        Room::Hall => (Vec3::new(-3.4, 1.02, HALL_Z - 0.03), Vec3::new(-3.2, 0.0, HALL_Z - 0.8), -0.35),
+    }
+}
+pub fn start(player: u8) -> Vec3 {
+    Vec3::new((player as usize % PLAYERS) as f32 * 0.6 - 0.2, 0.0, 1.5)
+}
+
+/// 歩けない所（x の幅、z の幅）
+const KITCHEN_BLOCKS: [(Vec2, Vec2); 1] = [(Vec2::new(0.9, X1), Vec2::new(2.45, Z1))];
+const HALL_BLOCKS: [(Vec2, Vec2); 3] = [
+    (Vec2::new(0.22, SPINE_X.0), Vec2::new(-10.95, HALL_Z)),
+    (Vec2::new(SPINE_X.0, 3.45), Vec2::new(SPINE_END, HALL_Z)),
+    (Vec2::new(-5.6, -4.05), Vec2::new(-11.3, -2.0)),
+];
+/// 壁と家具に沿って滑らせる
+pub fn walk(p: Vec3) -> Vec3 {
+    let (lo, hi, blocks): (_, _, &[(Vec2, Vec2)]) = match room(p.z) {
+        Room::Kitchen => (Vec2::new(X0, COUNTER_Z), Vec2::new(X1, Z1), &KITCHEN_BLOCKS),
+        Room::Hall => (HALL_LO.xz(), HALL_HI.xz(), &HALL_BLOCKS),
+    };
+    let mut q = p.xz().clamp(lo + BODY, hi - BODY);
+    for (x, z) in blocks {
+        let (a, b) = (Vec2::new(x.x, z.x) - BODY, Vec2::new(x.y, z.y) + BODY);
+        if q.cmpgt(a).all() && q.cmplt(b).all() {
+            // いちばん浅い向きへ押し戻す。ただし、部屋の外へは出さない
+            let outs = [(q.x - a.x, Vec2::new(a.x, q.y)), (b.x - q.x, Vec2::new(b.x, q.y)), (q.y - a.y, Vec2::new(q.x, a.y)), (b.y - q.y, Vec2::new(q.x, b.y))];
+            let ok = |v: Vec2| v.cmpge(lo + BODY - 1e-4).all() && v.cmple(hi - BODY + 1e-4).all();
+            if let Some(o) = outs.into_iter().filter(|o| ok(o.1)).min_by(|a, b| a.0.total_cmp(&b.0)) {
+                q = o.1;
+            }
+        }
+    }
+    Vec3::new(q.x, p.y, q.y)
+}
+
+/// 壁の、口を抜いた残り。左下と右上の並び
+pub fn wall_pieces(x: (f32, f32), y: (f32, f32)) -> Vec<Rect> {
+    let mut xs = vec![x.0, x.1];
+    let mut ys = vec![y.0, y.1];
+    let holes: Vec<Rect> = (0..LANES).map(mouth).collect();
+    for h in &holes {
+        xs.extend([h.min.x, h.max.x]);
+        ys.extend([h.min.y, h.max.y]);
+    }
+    for v in [&mut xs, &mut ys] {
+        v.sort_by(f32::total_cmp);
+        v.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+    }
+    let cells = ys.windows(2).flat_map(|b| xs.windows(2).map(move |a| Rect::new(a[0], b[0], a[1], b[1])));
+    cells.filter(|c| !holes.iter().any(|h| h.contains(c.center()))).collect()
+}
+/// 口の形（x と y）
+pub fn mouth(lane_no: usize) -> Rect {
+    let c = lane(lane_no);
+    Rect::new(c.x - MOUTH.x / 2.0, c.y - 0.012, c.x + MOUTH.x / 2.0, c.y - 0.012 + MOUTH.y)
+}
+/// 閉じた扉が隠す範囲。口より一回り大きい
+pub fn flap(lane_no: usize) -> Rect {
+    mouth(lane_no).inflate(0.014)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sim_core::{SEATS, lane_serves};
+
+    /// 2枚の壁と扉を通り抜けて、`a` から `b` が見えるか。`dish` は、そのとき走っている皿のレーンと z
+    fn sees(a: Vec3, b: Vec3, dish: Option<(usize, f32)>) -> bool {
+        let at = |z: f32| (a + (b - a) * ((z - a.z) / (b.z - a.z))).xy();
+        // どちらの壁も、口のどれかを通らないと抜けられない。壁の厚みの両面で確かめる
+        let through = |z0: f32, z1: f32| (0..LANES).find(|l| mouth(*l).contains(at(z0)) && mouth(*l).contains(at(z1)));
+        let (Some(k), Some(h)) = (through(0.0, -WALL), through(HALL_Z + WALL, HALL_Z)) else { return false };
+        // 壁の間は、レーンごとに仕切った箱。となりのレーンへは抜けられない（kitchen.rs の ducts）
+        if k != h {
+            return false;
+        }
+        let open = |f: usize, l: usize| dish.is_some_and(|(d, z)| d == l && flap_open(f, z) > 0.0);
+        let shut = |f: usize, l: usize| !open(f, l) && flap(l).contains(at(FLAPS[f]));
+        !shut(0, k) && !shut(1, h)
+    }
+
+    #[test]
+    fn 客席から厨房は見えない() {
+        let mut lines = 0;
+        for lane_no in 0..LANES {
+            for seat in (1..=SEATS).filter(|s| lane_serves(lane_no as u8, *s)) {
+                for step in 0..=60 {
+                    let dish = Some((lane_no, ride(lane_no, seat, step as f32 / 60.0).z));
+                    // 口をのぞき込む線を、口の中の点と、客席の中の目の位置から作る
+                    for l in 0..LANES {
+                        let m = mouth(l);
+                        for i in 0..25 {
+                            let hole = m.min + m.size() * Vec2::new((i % 5) as f32 + 0.5, (i / 5) as f32 + 0.5) / 5.0;
+                            for eye in [Vec3::new(2.08, 1.2, -1.3), Vec3::new(1.87, 1.12, -1.6), Vec3::new(2.3, 1.45, -4.0), Vec3::new(0.0, 1.56, -3.0)] {
+                                let dir = hole.extend(HALL_Z) - eye;
+                                let far = eye + dir * ((1.0 - eye.z) / dir.z);
+                                lines += 1;
+                                assert!(!sees(eye, far, dish), "レーン{lane_no} 席{seat} 進み{step}/60 {eye} → {far}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(lines > 100_000);
+        // 確かめ方が働いていること：扉がどちらも開いていれば、まっすぐ見通せる
+        let (a, b) = (Vec3::new(1.87, 1.12, -2.0), Vec3::new(1.87, 1.12, 1.0));
+        assert!(!sees(a, b, None));
+        assert!(mouth(0).contains(a.xy()) && mouth(0).contains(b.xy()));
+    }
+
+    #[test]
+    fn 二枚の扉は同時に開かない() {
+        for z in (-1200..300).map(|z| z as f32 / 1000.0) {
+            assert!(flap_open(0, z) == 0.0 || flap_open(1, z) == 0.0, "z = {z}");
+        }
+        assert_eq!((flap_open(0, FLAPS[0]), flap_open(1, FLAPS[1])), (1.0, 1.0), "皿が通るときは開く");
+    }
+
+    #[test]
+    fn 歩いても壁を抜けず客席へも直接は行けない() {
+        for i in 0..4000 {
+            let r = |k| crate::shape::rnd(i, k, 1);
+            let p = Vec3::new(r(0) * 8.0 - 4.0, 0.0, r(1) * 4.5 - 0.5);
+            let q = walk(p);
+            assert_eq!(room(q.z), Room::Kitchen);
+            assert!(q.z >= COUNTER_Z + BODY - 1e-3 && (walk(q) - q).length() < 1e-3, "{p} → {q}");
+        }
+    }
+
+    #[test]
+    fn 皿は席の前で止まる() {
+        for seat in 1..=SEATS {
+            let l = (0..LANES).find(|l| lane_serves(*l as u8, seat)).unwrap();
+            assert!((ride(l, seat, 0.0) - lane(l)).length() < 1e-4);
+            assert!((ride(l, seat, 1.0).z - seat_z(seat)).abs() < 1e-4);
+            assert!(seat_z(seat) > SPINE_END);
+        }
+    }
+}

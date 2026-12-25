@@ -1,0 +1,13 @@
+[package]
+name = "sim_core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+description = "厨房の決まり（注文、在庫、お金）。整数のみ、Bevy非依存"
+
+[lints]
+workspace = true
+
+[dependencies]
+# 命令の記録（replays/*.ron）と、あとで作る保存、通信のため。Bevyには依存しない
+serde = { version = "1", features = ["derive"] }
