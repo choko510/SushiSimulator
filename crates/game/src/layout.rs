@@ -35,10 +35,10 @@ pub const CASE_X: (f32, f32) = (-1.46, 0.16);
 pub const CASE_MID: f32 = (CASE_X.0 + CASE_X.1) / 2.0;
 pub const TIERS: [f32; 3] = [1.0, 1.29, 1.58];
 pub const PAN_TILT: f32 = 0.30;
-/// ネタ `kind` の、`half`（0か1）枚目のバットの、底の中心
-pub fn pan(kind: usize, half: usize) -> Transform {
-    let col = kind % 2 * 2 + half;
-    Transform::from_xyz(CASE_MID + (col as f32 - 1.5) * 0.375, TIERS[2 - kind / 2] + 0.045, 0.235)
+/// ケースの `place` 番目の場所に置いたバットの、底の中心。どのネタが入るかは世界が決める
+pub fn pan(place: usize) -> Transform {
+    let col = place % 4;
+    Transform::from_xyz(CASE_MID + (col as f32 - 1.5) * 0.375, TIERS[2 - place / 4] + 0.045, 0.235)
         .with_rotation(Quat::from_rotation_x(PAN_TILT))
 }
 

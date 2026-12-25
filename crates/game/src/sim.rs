@@ -2,8 +2,8 @@
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
-use sim_core::{Act, Cmd, Event, HZ, SPOTS, World as Sim, guide};
-use std::path::Path;
+use sim_core::{Act, Case, Cmd, Event, HZ, Neta, SPOTS, World as Sim, guide};
+use std::path::{Path, PathBuf};
 
 #[derive(Resource)]
 pub struct Game {
@@ -47,6 +47,18 @@ impl Game {
         self.queue = r.cmds.clone();
         self.replay = Some(r);
     }
+    /// 前に遊んだときの、ネタケースの並びにする。命令で並べるので、記録にも残る
+    pub fn recall(&mut self, player: u8, file: &CaseFile) {
+        let Ok(text) = std::fs::read_to_string(&file.0) else { return };
+        match ron::from_str(&text) {
+            Ok(want) => {
+                for act in self.world.arrange(want) {
+                    self.push(player, act);
+                }
+            }
+            Err(e) => eprintln!("ネタケースの並びが読めないので、はじめの並びにします：{e}"),
+        }
+    }
     /// 撮影と計測で使う、仕事の途中の厨房。いつも同じになる
     pub fn staged() -> Self {
         let mut g = Self::new(4);
@@ -59,6 +71,11 @@ impl Game {
         g.frozen = true;
         g
     }
+    /// 撮影と確かめ用に、バットを動かす
+    pub fn shift(&mut self, neta: Neta, place: u8) {
+        let tick = self.world.tick;
+        self.world.step(&mut vec![Cmd { tick, player: 3, seq: 0, act: Act::Move { neta, place } }]);
+    }
     /// 撮影用に、空いている置き場を全部、皿で埋める
     pub fn fill_spots(&mut self) {
         for spot in (0..SPOTS as u8).filter(|i| self.world.spots[*i as usize].is_none()).collect::<Vec<_>>() {
@@ -70,10 +87,30 @@ impl Game {
     }
 }
 
+/// ネタケースの並びを覚えておくファイル。人が遊ぶときだけ置く
+#[derive(Resource)]
+pub struct CaseFile(pub PathBuf);
+impl CaseFile {
+    fn save(&self, case: &Case) -> Result<(), String> {
+        if let Some(d) = self.0.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&self.0, ron::to_string(case).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }
+}
+fn remember(file: Option<Res<CaseFile>>, g: Res<Game>, mut news: MessageReader<Happened>) {
+    let moved = news.read().any(|n| matches!(n.0, Event::Done { act: Act::Move { .. }, .. }));
+    if let Some(file) = file.filter(|_| moved)
+        && let Err(e) = file.save(&g.world.case)
+    {
+        warn!("ネタケースの並びを保存できません：{e}");
+    }
+}
+
 pub struct SimPlugin;
 impl Plugin for SimPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Time::<Fixed>::from_hz(HZ as f64)).add_message::<Happened>().add_systems(FixedUpdate, step);
+        app.insert_resource(Time::<Fixed>::from_hz(HZ as f64)).add_message::<Happened>().add_systems(FixedUpdate, step).add_systems(Update, remember);
     }
 }
 
@@ -130,6 +167,27 @@ impl Replay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ケースの並びは次に遊ぶときも残る() {
+        let file = CaseFile(std::env::temp_dir().join(format!("sushisim-test-{}", std::process::id())).join("case.ron"));
+        let mut g = Game::new(1);
+        g.recall(0, &file);
+        assert!(!g.waiting(), "ファイルがなければ、はじめの並び");
+        g.shift(Neta::Ebi, 0);
+        g.shift(Neta::Ika, 2);
+        file.save(&g.world.case).unwrap();
+        let mut next = Game::new(2);
+        next.recall(0, &file);
+        next.world.step(&mut next.queue);
+        assert_eq!(next.world.case, g.world.case);
+        // 壊れたファイルでも、はじめの並びで始まる
+        std::fs::write(&file.0, "(None, Some(Ebi)").unwrap();
+        let mut broken = Game::new(3);
+        broken.recall(0, &file);
+        assert!(!broken.waiting());
+        std::fs::remove_dir_all(file.0.parent().unwrap()).unwrap();
+    }
 
     #[test]
     fn 記録を再生すると同じ世界になる() {

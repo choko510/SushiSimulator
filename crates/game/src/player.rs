@@ -18,7 +18,7 @@ use bevy::{
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 use serde::Deserialize;
-use sim_core::{LANES, Neta, SPOTS, guide::What};
+use sim_core::{Act, Case, LANES, Neta, SPOTS, World as Sim, guide::What};
 
 /// 手触りの数字。assets/feel.ron で変えられる
 #[derive(Resource, Deserialize, Clone, Debug)]
@@ -70,6 +70,8 @@ struct Wish(Vec2);
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Thing {
     Use(What),
+    /// ネタケースの空いた場所。バットを動かしている間だけ選べる
+    Place(u8),
     /// 従業員用の扉
     Door,
 }
@@ -86,8 +88,12 @@ pub struct Target {
 /// いま選んでいる物
 #[derive(Resource, Default)]
 pub struct Aim(pub Option<Target>);
+/// 場所を変えている途中のネタ。次に選んだ場所へ動く
+#[derive(Resource, Default)]
+pub struct Moving(pub Option<Neta>);
+/// 囲む枠。false は選んでいる物、true は場所を変えている途中のネタ
 #[derive(Component)]
-struct Mark;
+struct Mark(bool);
 
 /// 部屋を移るときの暗転。0 → 1（真っ暗）→ 2
 #[derive(Resource, Default)]
@@ -103,8 +109,8 @@ impl Fade {
 #[derive(Resource, Default)]
 pub struct Peek(pub bool);
 
-/// 手を伸ばせる物の一覧
-pub fn targets(r: Room) -> Vec<Target> {
+/// 手を伸ばせる物の一覧。ネタの場所は、ケースの並びで変わる
+pub fn targets(r: Room, w: &Sim) -> Vec<Target> {
     let flat = |thing, at: Vec3, r: f32, half: Vec2| Target { thing, at, r, rot: Quat::IDENTITY, half };
     let stand = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     let (d, _, _) = door(r);
@@ -121,10 +127,10 @@ pub fn targets(r: Room) -> Vec<Target> {
     put(flat(using(What::Table), ROBOT + Vec3::Y * 0.012, 0.15, Vec2::splat(0.18)));
     let hopper = Vec3::new(ROBOT.x, 1.55, 0.25);
     put(Target { rot: stand, at: hopper + Vec3::Z * 0.22, ..flat(using(What::Hopper), hopper, 0.20, Vec2::new(0.27, 0.13)) });
-    for n in Neta::ALL {
-        let (a, b) = (pan(n as usize, 0), pan(n as usize, 1));
-        let at = (a.translation + b.translation) / 2.0 + a.rotation * Vec3::Y * 0.045;
-        put(Target { rot: a.rotation, ..flat(using(What::Pan(n)), at, 0.15, Vec2::new(0.365, 0.14)) });
+    for (i, n) in w.case.into_iter().enumerate() {
+        let thing = n.map_or(Thing::Place(i as u8), |n| using(What::Pan(n)));
+        let p = pan(i);
+        put(Target { rot: p.rotation, ..flat(thing, p.translation + p.rotation * Vec3::Y * 0.045, 0.13, Vec2::new(0.178, 0.14)) });
     }
     for i in 0..SPOTS {
         put(flat(using(What::Spot(i as u8)), spot(i) + Vec3::Y * 0.012, 0.085, Vec2::splat(0.084)));
@@ -149,6 +155,7 @@ impl Plugin for PlayerPlugin {
         app.init_resource::<Wish>()
             .init_resource::<Aim>()
             .init_resource::<Fade>()
+            .init_resource::<Moving>()
             .init_resource::<Peek>()
             .add_systems(PreStartup, spawn.after(crate::look::setup))
             .add_systems(Startup, spawn_mark)
@@ -170,7 +177,10 @@ fn spawn(mut commands: Commands, look: Res<Look>, me: Res<Me>, feel: Res<Feel>) 
 }
 
 fn spawn_mark(mut commands: Commands, look: Res<Look>) {
-    commands.spawn((Mark, Mesh3d::default(), MeshMaterial3d(look.mark.clone()), Transform::default(), Visibility::Hidden, NotShadowCaster));
+    for moving in [false, true] {
+        let m = (Mesh3d::default(), MeshMaterial3d(look.mark.clone()), Transform::default(), Visibility::Hidden);
+        commands.spawn((Mark(moving), m, NotShadowCaster));
+    }
 }
 
 fn read_keys(keys: Res<ButtonInput<KeyCode>>, mut wish: ResMut<Wish>) {
@@ -273,9 +283,10 @@ fn aim(
     feel: Res<Feel>,
     hud: Query<&Visibility, With<crate::ui::Hud>>,
     fade: Res<Fade>,
+    moving: Res<Moving>,
     eye: Query<&Transform, With<Eye>>,
     mut aim: ResMut<Aim>,
-    mut list: Local<Option<(Room, Vec<Target>)>>,
+    mut list: Local<Option<(Room, Case, Vec<Target>)>>,
 ) {
     // 撮影で字を隠している間は、選んでいる印も出さない
     let shown = hud.iter().any(|v| *v != Visibility::Hidden);
@@ -284,10 +295,10 @@ fn aim(
         return;
     };
     let here = room(e.translation.z);
-    if list.as_ref().is_none_or(|l| l.0 != here) {
-        *list = Some((here, targets(here)));
+    if list.as_ref().is_none_or(|l| (l.0, l.1) != (here, g.world.case)) {
+        *list = Some((here, g.world.case, targets(here, &g.world)));
     }
-    let Some((_, list)) = &*list else { return };
+    let Some((_, _, list)) = &*list else { return };
     let score = |t: &Target| {
         let d = t.at - e.translation;
         let far = d.length();
@@ -296,6 +307,10 @@ fn aim(
         }
         let miss = d.angle_between(*e.forward()) / (t.r / far).atan();
         let able = match t.thing {
+            // バットを動かしている間は、ケースの中だけを選ぶ
+            Thing::Use(What::Pan(_)) | Thing::Place(_) if moving.0.is_some() => true,
+            _ if moving.0.is_some() => return None,
+            Thing::Place(_) => return None,
             Thing::Door => true,
             Thing::Use(w) => {
                 let can = |a: Option<sim_core::Act>| a.is_some_and(|a| g.world.can(me.0, a).is_ok());
@@ -317,15 +332,38 @@ fn click(
     me: Res<Me>,
     mut was: Local<bool>,
     mut fade: ResMut<Fade>,
+    mut moving: ResMut<Moving>,
     mut g: ResMut<Game>,
 ) {
     // 窓を選び直すための1回目のクリックでは、何もしない
     let on = playing(&args, &windows);
     let ready = std::mem::replace(&mut *was, on);
-    let Some(t) = aim.0.filter(|_| on && ready) else { return };
+    if !on || !ready {
+        // マウスを放したら、途中の入れ替えはやめる
+        moving.0 = None;
+        return;
+    }
     let main = mouse.just_pressed(MouseButton::Left) || keys.just_pressed(KeyCode::KeyE);
     let fill = mouse.just_pressed(MouseButton::Right) || keys.just_pressed(KeyCode::KeyR);
+    let shift = keys.just_pressed(KeyCode::KeyF);
+    if let Some(a) = moving.0 {
+        if main || fill || shift {
+            // 右クリック、元の場所、ケースの外なら、やめるだけ
+            moving.0 = None;
+            let place = match aim.0.map(|t| t.thing).filter(|_| !fill) {
+                Some(Thing::Place(p)) => Some(p),
+                Some(Thing::Use(What::Pan(b))) if a != b => Some(g.world.place(b) as u8),
+                _ => None,
+            };
+            if let Some(place) = place {
+                g.push(me.0, Act::Move { neta: a, place });
+            }
+        }
+        return;
+    }
+    let Some(t) = aim.0 else { return };
     match t.thing {
+        Thing::Use(What::Pan(n)) if shift => moving.0 = Some(n),
         Thing::Door if main => fade.t = Some(0.0),
         Thing::Use(w) if main || fill => {
             if let Some(act) = if fill { w.fill() } else { w.act(&g.world) } {
@@ -336,10 +374,21 @@ fn click(
     }
 }
 
-fn mark(aim: Res<Aim>, mut meshes: ResMut<Assets<Mesh>>, mut old: Local<Option<Thing>>, mut q: Query<(&mut Transform, &mut Visibility, &mut Mesh3d), With<Mark>>) {
-    for (mut at, mut vis, mut mesh) in &mut q {
-        vis.set_if_neq(if aim.0.is_some() { Visibility::Inherited } else { Visibility::Hidden });
-        let Some(t) = aim.0 else { continue };
+fn mark(
+    aim: Res<Aim>,
+    moving: Res<Moving>,
+    g: Res<Game>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut old: Local<[Option<Thing>; 2]>,
+    mut q: Query<(&Mark, &mut Transform, &mut Visibility, &mut Mesh3d)>,
+) {
+    let from = moving.0.map(|n| Thing::Use(What::Pan(n)));
+    let from = from.and_then(|f| targets(Room::Kitchen, &g.world).into_iter().find(|t| t.thing == f));
+    for (m, mut at, mut vis, mut mesh) in &mut q {
+        let t = if m.0 { from } else { aim.0 };
+        vis.set_if_neq(if t.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+        let Some(t) = t else { continue };
+        let old = &mut old[m.0 as usize];
         if *old != Some(t.thing) {
             *old = Some(t.thing);
             mesh.0 = meshes.add(frame(t.half));
@@ -366,5 +415,29 @@ fn rooms(
         if m.environment_map != *want {
             m.environment_map = want.clone();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ネタを選ぶ場所はケースの並びに付いて動く() {
+        let mut w = Sim::new(1);
+        let at = |w: &Sim, t| targets(Room::Kitchen, w).iter().find(|x| x.thing == t).map(|t| t.at);
+        let (a, b) = (Thing::Use(What::Pan(Neta::Maguro)), Thing::Use(What::Pan(Neta::Tamago)));
+        let go = |w: &mut Sim, place| {
+            let act = Act::Move { neta: Neta::Maguro, place };
+            w.step(&mut vec![sim_core::Cmd { tick: 0, player: 0, seq: 0, act }]);
+        };
+        let (at_a, at_b, free) = (at(&w, a), at(&w, b), at(&w, Thing::Place(0)));
+        assert!(at_a.is_some() && at_b.is_some() && free.is_some());
+        let place = w.place(Neta::Tamago) as u8;
+        go(&mut w, place);
+        assert_eq!((at(&w, a), at(&w, b)), (at_b, at_a));
+        // 空いた場所へ動かすと、元の場所が空く
+        go(&mut w, 0);
+        assert_eq!((at(&w, a), at(&w, Thing::Place(0)), at(&w, Thing::Place(place))), (free, None, at_b));
     }
 }

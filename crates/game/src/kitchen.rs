@@ -3,10 +3,10 @@
 
 use crate::layout::*;
 use crate::look::{Batch, Look, Mat, TUBE, TUBES, down_light};
-use crate::shape::{Rgb, WHITE};
+use crate::shape::{Geo, Rgb, WHITE};
 use crate::signs::Sign;
 use bevy::prelude::*;
-use sim_core::{LANES, Neta};
+use sim_core::LANES;
 
 const BLACK: Rgb = [0.012, 0.012, 0.013];
 const DARK: Rgb = [0.05, 0.05, 0.055];
@@ -188,7 +188,7 @@ fn cabinets(b: &mut Batch) {
     b.on(Mat::Steel).cuboid(v(0.985, y, z / 2.0), v(0.014, h, z + 0.02), 0.003, WHITE);
 }
 
-/// 3段のネタケース。バットの中の切り身は show.rs が置く
+/// 3段のネタケース。バットと切り身は、場所が変わるので show.rs が置く
 fn case(b: &mut Batch) {
     let (x0, x1) = CASE_X;
     let (mx, w, top, deep) = ((x0 + x1) / 2.0, x1 - x0, 1.96, 0.42);
@@ -204,19 +204,12 @@ fn case(b: &mut Batch) {
         b.on(Mat::Steel).cuboid(Vec3::ZERO, v(w - 0.03, 0.008, 0.33), 0.002, WHITE);
         b.on(Mat::Steel).cuboid(v(0.0, -0.010, 0.166), v(w - 0.03, 0.036, 0.010), 0.003, WHITE);
     }
-    for k in 0..Neta::N {
-        for half in 0..2 {
-            b.move_to(pan(k, half));
-            tray(b, Vec2::new(0.350, 0.270), 0.038);
-        }
-    }
     b.move_to(Transform::IDENTITY);
 }
 
 /// ステンレスのバット。原点は底の中心
-fn tray(b: &mut Batch, size: Vec2, deep: f32) {
-    let g = b.on(Mat::Steel);
-    let (w, d) = (size.x, size.y);
+pub fn tray(g: &mut Geo) {
+    let (w, d, deep) = (0.350, 0.270, 0.038);
     g.cuboid(v(0.0, -0.002, 0.0), v(w - 0.02, 0.004, d - 0.02), 0.002, WHITE);
     for s in [-1.0, 1.0] {
         g.cuboid(v(s * (w / 2.0 - 0.008), deep / 2.0, 0.0), v(0.004, deep, d - 0.02), 0.001, WHITE);

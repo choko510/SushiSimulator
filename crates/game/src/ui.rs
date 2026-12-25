@@ -2,12 +2,12 @@
 
 use crate::layout::{HEAD, MONITOR_HALF, ROW, monitor};
 use crate::kitchen::Inside;
-use crate::player::{Aim, Eye, Fade, Thing};
+use crate::player::{Aim, Eye, Fade, Moving, Thing};
 use crate::shape::{Geo, WHITE};
 use crate::signs::{Fonts, text};
 use crate::sim::{Game, Happened, Me};
 use bevy::{camera::RenderTarget, prelude::*, render::render_resource::TextureFormat};
-use sim_core::{Event, HOPPER, Hand, ORDERS, PATIENCE, World as Sim, guide::{self, What}};
+use sim_core::{Event, HOPPER, Hand, Neta, ORDERS, PATIENCE, World as Sim, guide::{self, What}};
 
 const SCREEN: UVec2 = UVec2::new(768, 512);
 
@@ -137,7 +137,7 @@ fn hud(mut commands: Commands, fonts: Res<Fonts>, eye: Query<Entity, With<Eye>>)
                 p.spawn(chip(default())).with_child((text("", &fonts.bold, 24.0, Color::WHITE), Label::Hand));
             });
         p.spawn(chip(Node { right: px(24), bottom: px(24), ..at.clone() })).with_child(text(
-            "WASD 歩く　左クリック 使う　右クリック 補充　Esc マウスを放す",
+            "WASD 歩く　左クリック 使う　右クリック 補充　F ネタの場所　Esc マウスを放す",
             &fonts.medium,
             17.0,
             Color::srgb(0.82, 0.84, 0.88),
@@ -177,10 +177,14 @@ fn hand_text(h: Hand) -> String {
 }
 
 /// 選んでいる物の説明。できることだけを書く
-fn describe(thing: Thing, w: &Sim, me: u8, here: crate::layout::Room) -> String {
+fn describe(thing: Thing, w: &Sim, me: u8, here: crate::layout::Room, moving: Option<Neta>) -> String {
+    if let (Some(a), Thing::Use(What::Pan(b))) = (moving, thing) {
+        return if a == b { "元の場所".into() } else { format!("{}と入れ替える", b.name()) };
+    }
     let what = match thing {
         Thing::Door if here == crate::layout::Room::Kitchen => return "客席へ出る".into(),
         Thing::Door => return "厨房へ戻る".into(),
+        Thing::Place(_) => return "ここに置く".into(),
         Thing::Use(w) => w,
     };
     let hand = w.hands[me as usize];
@@ -220,10 +224,13 @@ fn describe(thing: Thing, w: &Sim, me: u8, here: crate::layout::Room) -> String 
     if what != What::Hopper && can(what.fill()) {
         s += "　右クリック：補充";
     }
+    if matches!(what, What::Pan(_)) {
+        s += "　F：場所を変える";
+    }
     s
 }
 
-fn labels(g: Res<Game>, me: Res<Me>, t: Res<Toast>, aim: Res<Aim>, eye: Query<&Transform, With<Eye>>, mut q: Query<(&Label, &mut Text)>) {
+fn labels(g: Res<Game>, me: Res<Me>, t: Res<Toast>, aim: Res<Aim>, moving: Res<Moving>, eye: Query<&Transform, With<Eye>>, mut q: Query<(&Label, &mut Text)>) {
     let w = &g.world;
     let here = eye.iter().next().map_or(crate::layout::Room::Kitchen, |e| crate::layout::room(e.translation.z));
     for (l, mut text) in &mut q {
@@ -232,8 +239,9 @@ fn labels(g: Res<Game>, me: Res<Me>, t: Res<Toast>, aim: Res<Aim>, eye: Query<&T
             Label::Score => format!("売上 {}円　仕入 {}円　{}皿", w.flow.earned, w.flow.spent, w.served),
             Label::Hand => hand_text(w.hands[me.0 as usize]),
             Label::Next if here == crate::layout::Room::Hall => "お客さんの席です。厨房へは、従業員用の扉から戻ります".into(),
+            Label::Next if let Some(n) = moving.0 => format!("{}の新しい場所を選ぶ　左クリック：置く　右クリック：やめる", n.name()),
             Label::Next => guide::next(w, me.0).map_or("次の注文を待っています".into(), |s| s.why.to_string()),
-            Label::Prompt => aim.0.map_or(String::new(), |t| describe(t.thing, w, me.0, here)),
+            Label::Prompt => aim.0.map_or(String::new(), |t| describe(t.thing, w, me.0, here, moving.0)),
             Label::Toast => t.text.clone(),
             Label::Seat(i) => order(i).map_or(String::new(), |o| format!("{}番", o.seat)),
             Label::Name(i) => order(i).map_or(String::new(), |o| o.neta.name().into()),

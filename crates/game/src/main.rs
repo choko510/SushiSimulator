@@ -88,7 +88,12 @@ fn main() {
         std::process::exit(1);
     };
     let auto = args.auto();
-    let game = if args.staged() { sim::Game::staged() } else { sim::Game::new(args.seed.unwrap_or(1)) };
+    let mut game = if args.staged() { sim::Game::staged() } else { sim::Game::new(args.seed.unwrap_or(1)) };
+    // 自動の確かめでは、いつも同じ並びから始める
+    let case = (!auto).then(|| sim::CaseFile(assets.with_file_name("saves").join("case.ron")));
+    if let Some(file) = &case {
+        game.recall(0, file);
+    }
     let size = if auto { WindowResolution::new(2560, 1440).with_scale_factor_override(1.0) } else { WindowResolution::new(1600, 900) };
     let mut app = App::new();
     app.add_plugins(
@@ -105,6 +110,9 @@ fn main() {
     if auto {
         // 標準では、窓が裏に回ると1秒60回に抑えられ、計測がいつも 16.7ms になってしまう
         app.insert_resource(bevy::winit::WinitSettings::continuous());
+    }
+    if let Some(file) = case {
+        app.insert_resource(file);
     }
     app.insert_resource(player::Feel::load(&assets))
         .insert_resource(game)

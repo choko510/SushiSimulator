@@ -3,10 +3,10 @@
 
 use crate::Args;
 use crate::layout::{Room, room};
-use crate::player::{Aim, Feel, Player, Thing, targets};
+use crate::player::{Aim, Feel, Moving, Player, Thing, targets};
 use crate::sim::{Game, Me, Replay};
 use bevy::{input::InputSystems, input::mouse::AccumulatedMouseMotion, prelude::*};
-use sim_core::{HZ, guide};
+use sim_core::{HZ, Neta, World, guide, guide::What};
 use std::path::Path;
 
 pub struct BotPlugin;
@@ -33,6 +33,23 @@ struct Mood {
     rest: f32,
     visited: bool,
 }
+/// 押すもの
+#[derive(Clone, Copy)]
+enum Push {
+    Use,
+    Fill,
+    Move,
+}
+
+/// はじめに、バットを2回動かす。1回目は入れ替え、2回目は空いた場所へ。このあとの仕事は、新しい並びで行う
+fn tidy(w: &World) -> Option<(Neta, Thing)> {
+    let first = World::new(0);
+    if w.place(Neta::Maguro) == first.place(Neta::Maguro) {
+        Some((Neta::Maguro, Thing::Use(What::Pan(Neta::Tamago))))
+    } else {
+        w.case[0].is_none().then_some((Neta::Ebi, Thing::Place(0)))
+    }
+}
 
 const KEYS: [KeyCode; 4] = [KeyCode::KeyW, KeyCode::KeyS, KeyCode::KeyA, KeyCode::KeyD];
 
@@ -43,6 +60,7 @@ fn play(
     feel: Res<Feel>,
     args: Res<Args>,
     fade: Res<crate::player::Fade>,
+    moving: Res<Moving>,
     time: Res<Time>,
     players: Query<&Player>,
     mut keys: ResMut<ButtonInput<KeyCode>>,
@@ -54,6 +72,9 @@ fn play(
         if mouse.pressed(b) {
             mouse.release(b);
         }
+    }
+    if keys.pressed(KeyCode::KeyF) {
+        keys.release(KeyCode::KeyF);
     }
     let mut hold = |want: [bool; 4]| {
         for (k, on) in KEYS.into_iter().zip(want) {
@@ -73,15 +94,17 @@ fn play(
     let done = g.world.served >= args.bot.unwrap_or(1);
     mood.visited |= here == Room::Hall;
     let goal = if here == Room::Hall || done && !mood.visited {
-        Some((Thing::Door, false))
+        Some((Thing::Door, Push::Use))
+    } else if let Some((neta, to)) = tidy(&g.world) {
+        Some(if moving.0.is_none() { (Thing::Use(What::Pan(neta)), Push::Move) } else { (to, Push::Use) })
     } else {
-        guide::next(&g.world, me.0).map(|s| (Thing::Use(s.what), s.fill))
+        guide::next(&g.world, me.0).map(|s| (Thing::Use(s.what), if s.fill { Push::Fill } else { Push::Use }))
     };
-    let Some((thing, fill)) = goal else {
+    let Some((thing, push)) = goal else {
         hold([false; 4]);
         return;
     };
-    let Some(t) = targets(here).into_iter().find(|t| t.thing == thing) else { return };
+    let Some(t) = targets(here, &g.world).into_iter().find(|t| t.thing == thing) else { return };
     // 顔を向ける。1秒に約340度まで
     let d = t.at - (p.pos + Vec3::Y * crate::layout::EYE);
     let (yaw, pitch) = ((-d.x).atan2(-d.z), d.y.atan2(d.xz().length()));
@@ -96,7 +119,11 @@ fn play(
     hold([far && go.z < -0.38, far && go.z > 0.38, far && go.x < -0.38, far && go.x > 0.38]);
     let now = time.elapsed_secs();
     if aim.0.is_some_and(|a| a.thing == thing) && off.length() < 0.12 && now > mood.rest && !g.waiting() {
-        mouse.press(if fill { MouseButton::Right } else { MouseButton::Left });
+        match push {
+            Push::Use => mouse.press(MouseButton::Left),
+            Push::Fill => mouse.press(MouseButton::Right),
+            Push::Move => keys.press(KeyCode::KeyF),
+        }
         mood.rest = now + 0.22;
     }
 }
@@ -112,7 +139,7 @@ fn finish(g: Res<Game>, args: Res<Args>, players: Query<&Player>, me: Res<Me>, m
     }
     let sum = w.audit();
     println!(
-        "ボット：{}刻み（{}秒） {}皿 違い{} 帰った客{} 売上{}円 客席へ{} 総量{:?} 照合値 {:016x}",
+        "ボット：{}刻み（{}秒） {}皿 違い{} 帰った客{} 売上{}円 客席へ{} バット{} 総量{:?} 照合値 {:016x}",
         w.tick,
         w.tick / HZ,
         w.served,
@@ -120,6 +147,7 @@ fn finish(g: Res<Game>, args: Res<Args>, players: Query<&Player>, me: Res<Me>, m
         w.left,
         w.flow.earned,
         if *been { "行って戻った" } else { "行けなかった" },
+        if tidy(w).is_none() { "動かした" } else { "そのまま" },
         sum,
         w.checksum()
     );

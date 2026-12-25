@@ -1,7 +1,7 @@
 //! 決まった視点の撮影（`--shots`）と計測（`--bench`）。前と見比べるため、視点は変えない。
 
 use crate::layout::{DOOR_X, HALL_DX, LANE_MID};
-use crate::player::{Eye, Peek};
+use crate::player::{Eye, Moving, Peek};
 use crate::sim::Game;
 use crate::ui::Hud;
 use crate::warm::Calm;
@@ -13,6 +13,7 @@ use bevy::{
     },
     window::PrimaryWindow,
 };
+use sim_core::Neta;
 use std::fmt::Write;
 
 #[derive(Clone, Copy)]
@@ -50,6 +51,8 @@ pub fn views() -> Vec<View> {
         // 作業場で顔を上げ、タブレットとレーンを見たところ
         v("order", [-0.20, 1.56, 1.35], [0.45, 1.42, 0.30]),
         v("hud", [-0.75, 1.56, 1.55], [-0.85, 1.05, 0.30]),
+        // バットを少し動かしたあと、えびの新しい場所を選んでいる途中
+        v("move", [-0.55, 1.56, 1.35], [-0.42, 1.26, 0.25]),
         // 置き場が全部埋まったところ。世界を変えるので、最後に撮る
         v("plates", [-0.36, 1.85, 1.95], [-0.36, 0.90, 0.55]),
     ]
@@ -82,6 +85,7 @@ fn shoot(
     calm: Res<Calm>,
     time: Res<Time<Real>>,
     mut peek: ResMut<Peek>,
+    mut moving: ResMut<Moving>,
     mut g: ResMut<Game>,
     mut cam: Query<&mut Transform, With<Eye>>,
     mut hud: Query<&mut Visibility, With<Hud>>,
@@ -99,13 +103,18 @@ fn shoot(
         *t = Transform::from_translation(v.eye).looking_at(v.look, Vec3::Y);
     }
     for mut h in &mut hud {
-        *h = if matches!(v.name, "hud" | "bin" | "order") { Visibility::Inherited } else { Visibility::Hidden };
+        *h = if matches!(v.name, "hud" | "bin" | "order" | "move") { Visibility::Inherited } else { Visibility::Hidden };
     }
     peek.0 = v.name == "peek";
+    moving.0 = (v.name == "move").then_some(Neta::Ebi);
     if !calm.ready() {
         s.frames = 0;
         s.since = time.elapsed_secs();
         return;
+    }
+    if s.frames == 0 && v.name == "move" {
+        g.shift(Neta::Maguro, 10);
+        g.shift(Neta::Ika, 7);
     }
     if s.frames == 0 && v.name == "plates" {
         g.fill_spots();

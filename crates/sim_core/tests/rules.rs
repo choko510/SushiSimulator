@@ -24,7 +24,7 @@ fn any(k: u32, seed: u32) -> Act {
     let r = |i| hash3(k as i32, i, 1, seed);
     let neta = Neta::ALL[r(1) as usize % Neta::N];
     let small = (r(2) % 12) as u8;
-    match r(0) % 24 {
+    match r(0) % 25 {
         0..=2 => Act::Plate,
         3..=6 => Act::Shari { slot: small },
         7..=9 => Act::Neta { neta },
@@ -34,6 +34,7 @@ fn any(k: u32, seed: u32) -> Act {
         20 => Act::Trash,
         21 => Act::FillRice,
         22 => Act::FillNeta { neta },
+        23 => Act::Move { neta, place: (r(6) % (PLACES as u32 + 2)) as u8 },
         _ => Act::FillPlates,
     }
 }
@@ -148,6 +149,51 @@ fn できない命令は理由つきで断る() {
     assert_eq!(refused(&mut w, Act::FillPlates), Why::Full);
     assert_eq!(refused(&mut w, Act::Pick { order: 999 }), Why::NoOrder);
     assert_eq!(refused(&mut w, Act::Shari { slot: 200 }), Why::Nothing);
+}
+
+#[test]
+fn バットを動かしても中身は変わらない() {
+    let mut w = World::new(1);
+    ok(&mut w, Act::Neta { neta: Neta::Maguro });
+    let (pans, hands) = (w.pans, w.hands);
+    let (a, b) = (w.place(Neta::Maguro), w.place(Neta::Tamago));
+    // 手に物を持っていても動かせる。ふさがった場所なら、入れ替わる
+    ok(&mut w, Act::Move { neta: Neta::Maguro, place: b as u8 });
+    assert_eq!((w.place(Neta::Maguro), w.place(Neta::Tamago)), (b, a));
+    // 空いた場所なら、元の場所が空く
+    let free = w.case.iter().position(|n| n.is_none()).unwrap();
+    ok(&mut w, Act::Move { neta: Neta::Maguro, place: free as u8 });
+    assert_eq!((w.place(Neta::Maguro), w.case[b]), (free, None));
+    assert_eq!((w.pans, w.hands), (pans, hands));
+    // 取れるのは、場所ではなくネタで決まる
+    ok(&mut w, Act::Neta { neta: Neta::Maguro });
+    assert_eq!(w.hands[0], Hand::Neta(Neta::Maguro, 2));
+    assert_eq!(refused(&mut w, Act::Move { neta: Neta::Maguro, place: free as u8 }), Why::NoSpace);
+    assert_eq!(refused(&mut w, Act::Move { neta: Neta::Maguro, place: 255 }), Why::NoSpace);
+    w.audit().unwrap();
+}
+
+#[test]
+fn 好きな並びにでき壊れた並びは受けない() {
+    for seed in 0..400 {
+        let mut w = World::new(1);
+        let mix = |k: i32| {
+            let mut c = CASE;
+            for i in 0..PLACES {
+                c.swap(i, hash3(i as i32, k, 0, seed) as usize % PLACES);
+            }
+            c
+        };
+        for want in [mix(0), mix(1), CASE] {
+            for act in w.arrange(want) {
+                ok(&mut w, act);
+            }
+            assert_eq!(w.case, want);
+            assert!(w.arrange(want).is_empty(), "もうその並びなら、何もしない");
+        }
+    }
+    assert!(World::new(1).arrange([None; PLACES]).is_empty());
+    assert!(World::new(1).arrange([Some(Neta::Ebi); PLACES]).is_empty());
 }
 
 #[test]

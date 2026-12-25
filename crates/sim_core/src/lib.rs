@@ -26,8 +26,21 @@ pub const HOLD: u8 = 2;
 pub const TABLE: usize = 10;
 /// ホッパーに入るシャリ（貫）
 pub const HOPPER: u16 = 80;
-/// ネタケースの1つのバットに入る切り身
+/// バット1枚に入る切り身。ネタ1種類につき、バットは1枚
 pub const PAN: u16 = 32;
+/// ネタケースの、バットを置ける場所の数。3段で、1段に4か所
+pub const PLACES: usize = 12;
+/// ネタケースの並び。左上から右へ、上の段から下の段へ。空いた場所もある
+pub type Case = [Option<Neta>; PLACES];
+/// はじめの並び。どの段も、まん中の2か所に置く
+pub const CASE: Case = {
+    use Neta::*;
+    [
+        None, Some(Maguro), Some(Salmon), None,
+        None, Some(Ebi), Some(Hamachi), None,
+        None, Some(Ika), Some(Tamago), None,
+    ]
+};
 /// 積んでおける皿
 pub const STACK: u16 = 40;
 /// 同時に出る注文の数
@@ -150,6 +163,8 @@ pub enum Act {
     FillNeta { neta: Neta },
     /// 洗った皿を足す
     FillPlates,
+    /// ネタのバットを、ケースのこの場所へ動かす。そこに別のバットがあれば、入れ替わる
+    Move { neta: Neta, place: u8 },
 }
 
 /// だれが、いつ、何番目に出した命令か。世界は、届いた順ではなくこの順で進める
@@ -227,7 +242,9 @@ pub struct World {
     /// 次の1貫ができるまでの進み
     pub press: u32,
     pub table: [bool; TABLE],
+    /// 切り身の数。場所ではなく、ネタの番号順
     pub pans: [u16; Neta::N],
+    pub case: Case,
     pub stack: u16,
     pub spots: [Option<Dish>; SPOTS],
     pub lanes: [Option<Ride>; LANES],
@@ -252,6 +269,7 @@ impl World {
             press: 0,
             table: std::array::from_fn(|i| i < 6),
             pans: [PAN; Neta::N],
+            case: CASE,
             stack: STACK,
             spots: [None; SPOTS],
             lanes: [None; LANES],
@@ -418,6 +436,13 @@ impl World {
                 self.stack = STACK;
                 self.flow.plates_in += n as u64;
             }
+            Act::Move { neta, place } => {
+                let from = self.place(neta);
+                if place as usize >= PLACES || place as usize == from {
+                    return Err(Why::NoSpace);
+                }
+                self.case.swap(from, place as usize);
+            }
         }
         Ok(())
     }
@@ -425,6 +450,28 @@ impl World {
     /// この命令が、今できるか。画面の側が、選べる物をしぼるのに使う
     pub fn can(&self, player: u8, act: Act) -> Result<(), Why> {
         self.clone().act(player as usize % PLAYERS, act)
+    }
+
+    /// このネタが、ケースの何番目の場所にあるか
+    pub fn place(&self, neta: Neta) -> usize {
+        self.case.iter().position(|n| *n == Some(neta)).unwrap_or(0)
+    }
+
+    /// ケースを、この並びにするための命令。どのネタも1つずつある並びでなければ、受けない
+    pub fn arrange(&self, want: Case) -> Vec<Act> {
+        let mut out = vec![];
+        if !whole(&want) {
+            return out;
+        }
+        let mut now = self.case;
+        for (i, w) in want.into_iter().enumerate() {
+            let Some(neta) = w.filter(|_| now[i] != w) else { continue };
+            if let Some(from) = now.iter().position(|n| *n == w) {
+                out.push(Act::Move { neta, place: i as u8 });
+                now.swap(i, from);
+            }
+        }
+        out
     }
 
     fn pay(&mut self, yen: i64) {
@@ -548,6 +595,9 @@ impl World {
         for n in Neta::ALL {
             same(n.name(), neta[n as usize] + f.neta_out[n as usize], f.neta_in[n as usize])?;
         }
+        if !whole(&self.case) {
+            return Err(format!("ケースのバットが合わない：{:?}", self.case));
+        }
         if self.money != f.earned - f.spent {
             return Err(format!("お金：{} と {}", self.money, f.earned - f.spent));
         }
@@ -574,6 +624,11 @@ impl World {
         format!("{self:?}").hash(&mut h);
         h.finish()
     }
+}
+
+/// どのネタのバットも、ちょうど1枚ずつあるか
+fn whole(c: &Case) -> bool {
+    Neta::ALL.iter().all(|n| c.iter().filter(|x| **x == Some(*n)).count() == 1)
 }
 
 /// 番号と種から作る乱数。呼ぶ順番に左右されず、どのPCでも同じ値になる（gamebase 4.1）

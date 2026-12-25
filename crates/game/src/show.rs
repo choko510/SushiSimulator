@@ -6,7 +6,7 @@ use crate::look::{Look, Mat};
 use crate::shape::{self, DISH_STEP, DISH_TOP, Geo, rnd};
 use crate::sim::{Game, Me};
 use bevy::{light::NotShadowCaster, prelude::*};
-use sim_core::{Dish, HOLD, Hand, KAN, LANES, Neta, PAN, SPOTS, STACK, TABLE, TRAVEL};
+use sim_core::{Case, Dish, HOLD, Hand, KAN, LANES, Neta, PAN, SPOTS, STACK, TABLE, TRAVEL};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 #[derive(Resource)]
@@ -35,6 +35,8 @@ struct DishView {
 enum Count {
     Table(usize),
     Slice(usize, u16),
+    /// ネタのバット。いつも見える
+    Tray(usize),
     Stack(u16),
     HeldShari(u8),
     HeldNeta(u8),
@@ -51,7 +53,7 @@ pub struct ShowPlugin;
 impl Plugin for ShowPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, (shapes, spawn).chain())
-            .add_systems(Update, (counts, dishes, disc, flaps).in_set(crate::Step::Show));
+            .add_systems(Update, (counts, arrange, dishes, disc, flaps).in_set(crate::Step::Show));
     }
 }
 
@@ -115,18 +117,16 @@ fn spawn(
                     p.spawn((Mesh3d(s.shari[i % 4].clone()), MeshMaterial3d(rice.clone()), t, Count::Table(i)));
                 }
             });
+        let mut g = Geo::default();
+        crate::kitchen::tray(&mut g);
+        let tray = meshes.add(g.mesh());
+        for k in 0..Neta::N {
+            p.spawn((Mesh3d(tray.clone()), MeshMaterial3d(look.mat(Mat::Steel)), pan(k), Count::Tray(k)));
+        }
         // バットの切り身。少しずつ重ねて並べる
         for (k, slice) in s.slice.iter().enumerate() {
             for n in 0..PAN {
-                let half = PAN / 2;
-                let (col, row) = ((n % half) / 2, n % 2);
-                let r = |i| rnd(k as i32 * 100 + n as i32, i, 5) - 0.5;
-                let at = Vec3::new((col as f32 - 3.5) * 0.0395, 0.012, (row as f32 - 0.5) * 0.122 + r(0) * 0.006);
-                let t = pan(k, (n / half) as usize)
-                    * Transform::from_translation(at).with_rotation(
-                        Quat::from_rotation_z(0.26) * Quat::from_rotation_y(FRAC_PI_2 + r(1) * 0.12),
-                    );
-                p.spawn((Mesh3d(slice.clone()), MeshMaterial3d(fish.clone()), t, Count::Slice(k, n)));
+                p.spawn((Mesh3d(slice.clone()), MeshMaterial3d(fish.clone()), slice_at(k, k, n), Count::Slice(k, n)));
             }
         }
         // 積んだ皿。手前の山から減る
@@ -175,6 +175,31 @@ fn spawn(
     }
 }
 
+/// ケースの `place` 番目にあるネタ `k` の、`n` 枚目の切り身の場所
+fn slice_at(place: usize, k: usize, n: u16) -> Transform {
+    // 下の段に半分、その上に少しずらして残り。上の段から減る
+    let half = PAN / 2;
+    let (col, row, up) = ((n % half) / 2, n % 2, (n / half) as f32);
+    let r = |i| rnd(k as i32 * 100 + n as i32, i, 5) - 0.5;
+    let at = Vec3::new((col as f32 - 3.5 + up * 0.12) * 0.0395, 0.012 + up * 0.013, (row as f32 - 0.5) * 0.122 + r(0) * 0.006);
+    let turn = Quat::from_rotation_z(0.26) * Quat::from_rotation_y(FRAC_PI_2 + r(1) * 0.12);
+    pan(place) * Transform::from_translation(at).with_rotation(turn)
+}
+
+/// ケースの並びが変わったら、バットと切り身を新しい場所へ移す
+fn arrange(g: Res<Game>, mut old: Local<Option<Case>>, mut q: Query<(&Count, &mut Transform)>) {
+    if old.replace(g.world.case) == Some(g.world.case) {
+        return;
+    }
+    for (c, mut t) in &mut q {
+        match *c {
+            Count::Slice(k, n) => *t = slice_at(g.world.place(Neta::ALL[k]), k, n),
+            Count::Tray(k) => *t = pan(g.world.place(Neta::ALL[k])),
+            _ => {}
+        }
+    }
+}
+
 fn see(on: bool) -> Visibility {
     if on { Visibility::Inherited } else { Visibility::Hidden }
 }
@@ -186,6 +211,7 @@ fn counts(g: Res<Game>, me: Res<Me>, s: Res<Shapes>, mut q: Query<(&Count, &mut 
         let on = match *c {
             Count::Table(i) => w.table[i],
             Count::Slice(k, n) => w.pans[k] > n,
+            Count::Tray(_) => true,
             Count::Stack(n) => w.stack > n,
             Count::HeldShari(i) => matches!(hand, Hand::Shari(n) if n > i),
             Count::HeldNeta(i) => {
