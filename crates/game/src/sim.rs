@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
-use sim_core::{Act, Cmd, Event, HZ, World as Sim, guide};
+use sim_core::{Act, Cmd, Event, HZ, SPOTS, World as Sim, guide};
 use std::path::Path;
 
 #[derive(Resource)]
@@ -58,6 +58,15 @@ impl Game {
         }
         g.frozen = true;
         g
+    }
+    /// 撮影用に、空いている置き場を全部、皿で埋める
+    pub fn fill_spots(&mut self) {
+        for spot in (0..SPOTS as u8).filter(|i| self.world.spots[*i as usize].is_none()).collect::<Vec<_>>() {
+            for act in [Act::Plate, Act::Spot { spot }] {
+                let tick = self.world.tick;
+                self.world.step(&mut vec![Cmd { tick, player: 3, seq: 0, act }]);
+            }
+        }
     }
 }
 

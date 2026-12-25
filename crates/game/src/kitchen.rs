@@ -41,7 +41,7 @@ pub fn spawn(mut commands: Commands, look: Res<Look>, mut meshes: ResMut<Assets<
                 p.spawn(down_light(v(t.0, CEIL - 0.06, t.1), 17_000.0, c, i < 3));
             }
             // ネタケースの中の灯り
-            for x in [-0.35, 0.5] {
+            for x in [CASE_MID - 0.42, CASE_MID + 0.42] {
                 p.spawn((
                     PointLight { intensity: 900.0, range: 1.4, radius: 0.05, color: Color::linear_rgb(1.0, 0.98, 0.93), ..default() },
                     Transform::from_xyz(x, 1.86, 0.36),
@@ -321,8 +321,8 @@ fn small(b: &mut Batch) {
         b.on(Mat::Gloss).cuboid(v(x, y + 0.044, 0.25), v(0.208, 0.012, 0.158), 0.005, PALE);
     }
     // たたんだ布巾
-    b.on(Mat::Matte).cuboid(v(0.62, COUNTER_Y + 0.008, 0.66), v(0.16, 0.016, 0.10), 0.007, [0.55, 0.62, 0.66]);
-    b.on(Mat::Matte).cuboid(v(0.62, COUNTER_Y + 0.020, 0.66), v(0.155, 0.010, 0.096), 0.005, PALE);
+    b.on(Mat::Matte).cuboid(v(1.42, COUNTER_Y + 0.008, 0.62), v(0.16, 0.016, 0.10), 0.007, [0.55, 0.62, 0.66]);
+    b.on(Mat::Matte).cuboid(v(1.42, COUNTER_Y + 0.020, 0.62), v(0.155, 0.010, 0.096), 0.005, PALE);
 }
 
 /// 手前の台

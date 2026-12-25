@@ -28,7 +28,7 @@ fn any(k: u32, seed: u32) -> Act {
         0..=2 => Act::Plate,
         3..=6 => Act::Shari { slot: small },
         7..=9 => Act::Neta { neta },
-        10..=16 => Act::Spot { spot: if r(3) % 50 == 0 { 255 } else { small % 8 } },
+        10..=16 => Act::Spot { spot: if r(3) % 50 == 0 { 255 } else { (r(5) % (SPOTS as u32 + 2)) as u8 } },
         17 | 18 => Act::Pick { order: r(4) % 60 },
         19 => Act::Ship { lane: small % 6 },
         20 => Act::Trash,

@@ -12,7 +12,7 @@ pub const PLAYERS: usize = 4;
 /// 1秒の刻み数
 pub const HZ: u32 = 60;
 /// 作業台に並べられる皿の数
-pub const SPOTS: usize = 6;
+pub const SPOTS: usize = 20;
 /// 発送のレーンの数
 pub const LANES: usize = 4;
 /// カウンター席は 1〜10、ボックス席は 11〜16

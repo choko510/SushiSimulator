@@ -24,24 +24,29 @@ pub fn table_slot(i: usize) -> (Vec3, f32) {
     (Vec3::new(a.sin() * TABLE_R, 0.0, a.cos() * TABLE_R), a)
 }
 
-/// 皿を積む3か所
+/// 皿を積む3か所。作業台の手前を空けるため、ケースの右の壁ぎわに置く
 pub const STACKS: [Vec3; 3] =
-    [Vec3::new(-1.33, COUNTER_Y, 0.36), Vec3::new(-1.15, COUNTER_Y, 0.48), Vec3::new(-0.965, COUNTER_Y, 0.36)];
+    [Vec3::new(0.32, COUNTER_Y, 0.15), Vec3::new(0.50, COUNTER_Y, 0.19), Vec3::new(0.68, COUNTER_Y, 0.15)];
 
-/// ネタケース
-pub const CASE_X: (f32, f32) = (-0.74, 0.88);
+/// ネタケース。左どなりのロボットに寄せてある
+pub const CASE_X: (f32, f32) = (-1.46, 0.16);
+pub const CASE_MID: f32 = (CASE_X.0 + CASE_X.1) / 2.0;
 pub const TIERS: [f32; 3] = [1.0, 1.29, 1.58];
 pub const PAN_TILT: f32 = 0.30;
 /// ネタ `kind` の、`half`（0か1）枚目のバットの、底の中心
 pub fn pan(kind: usize, half: usize) -> Transform {
     let col = kind % 2 * 2 + half;
-    Transform::from_xyz(0.07 + (col as f32 - 1.5) * 0.375, TIERS[2 - kind / 2] + 0.045, 0.235)
+    Transform::from_xyz(CASE_MID + (col as f32 - 1.5) * 0.375, TIERS[2 - kind / 2] + 0.045, 0.235)
         .with_rotation(Quat::from_rotation_x(PAN_TILT))
 }
 
+/// 皿の置き場。作業台の手前いっぱいに、2列で並ぶ。番号は、まん中から外へ向かって付ける
 pub fn spot(i: usize) -> Vec3 {
-    let (col, row) = (i % (SPOTS / 2), i / (SPOTS / 2));
-    Vec3::new(0.07 + (col as f32 - 1.0) * 0.22, COUNTER_Y, 0.525 + row as f32 * 0.178)
+    const COLS: usize = SPOTS / 2;
+    let (n, row) = (i % COLS, i / COLS);
+    let side = if n % 2 == 0 { 1.0 } else { -1.0 };
+    let col = side * (n as f32 / 2.0 + 0.25).floor() + side * 0.5;
+    Vec3::new(-0.36 + col * 0.206, COUNTER_Y, 0.695 - row as f32 * 0.178)
 }
 
 pub const BIN: Vec3 = Vec3::new(1.12, COUNTER_Y, 0.56);
@@ -139,7 +144,7 @@ pub fn door(r: Room) -> (Vec3, Vec3, f32) {
     }
 }
 pub fn start(player: u8) -> Vec3 {
-    Vec3::new((player as usize % PLAYERS) as f32 * 0.6 - 0.2, 0.0, 1.5)
+    Vec3::new((player as usize % PLAYERS) as f32 * 0.6 - 0.4, 0.0, 1.5)
 }
 
 /// 歩けない所（x の幅、z の幅）
@@ -262,6 +267,27 @@ mod tests {
             let q = walk(p);
             assert_eq!(room(q.z), Room::Kitchen);
             assert!(q.z >= COUNTER_Z + BODY - 1e-3 && (walk(q) - q).length() < 1e-3, "{p} → {q}");
+        }
+    }
+
+    #[test]
+    fn 皿の置き場は何にも重ならない() {
+        let r = crate::shape::DISH_R;
+        let spots: Vec<Vec3> = (0..SPOTS).map(spot).collect();
+        for (i, a) in spots.iter().enumerate() {
+            for (j, b) in spots.iter().enumerate().skip(i + 1) {
+                assert!(a.distance(*b) > r * 2.0 + 0.02, "置き場 {i} と {j}");
+            }
+            for s in STACKS {
+                assert!(a.distance(s) > r * 2.0 + 0.02, "置き場 {i} と皿の山");
+            }
+            assert!(a.distance(BIN) > r + 0.102, "置き場 {i} と捨て口");
+            assert!(a.xz().distance(ROBOT.xz()) > r + 0.200, "置き場 {i} とロボット");
+            // 作業台の手前のふちと、ケースの間に収まる
+            assert!(a.z + r < COUNTER_Z && a.z - r > 0.42, "置き場 {i} {a}");
+        }
+        for s in STACKS {
+            assert!(s.x - r > CASE_X.1 && s.x + r < BIN.x - 0.1);
         }
     }
 
