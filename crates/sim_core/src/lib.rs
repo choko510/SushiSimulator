@@ -28,17 +28,17 @@ pub const TABLE: usize = 10;
 pub const HOPPER: u16 = 80;
 /// バット1枚に入る切り身。ネタ1種類につき、バットは1枚
 pub const PAN: u16 = 32;
-/// ネタケースの、バットを置ける場所の数。3段で、1段に4か所
-pub const PLACES: usize = 12;
+/// ネタケースの、バットを置ける場所の数。3段で、1段に6か所
+pub const PLACES: usize = 18;
 /// ネタケースの並び。左上から右へ、上の段から下の段へ。空いた場所もある
 pub type Case = [Option<Neta>; PLACES];
 /// はじめの並び。どの段も、まん中の2か所に置く
 pub const CASE: Case = {
     use Neta::*;
     [
-        None, Some(Maguro), Some(Salmon), None,
-        None, Some(Ebi), Some(Hamachi), None,
-        None, Some(Ika), Some(Tamago), None,
+        None, None, Some(Maguro), Some(Salmon), None, None,
+        None, None, Some(Ebi), Some(Hamachi), None, None,
+        None, None, Some(Ika), Some(Tamago), None, None,
     ]
 };
 /// 積んでおける皿

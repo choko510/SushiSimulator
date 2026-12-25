@@ -130,7 +130,7 @@ pub fn targets(r: Room, w: &Sim) -> Vec<Target> {
     for (i, n) in w.case.into_iter().enumerate() {
         let thing = n.map_or(Thing::Place(i as u8), |n| using(What::Pan(n)));
         let p = pan(i);
-        put(Target { rot: p.rotation, ..flat(thing, p.translation + p.rotation * Vec3::Y * 0.045, 0.13, Vec2::new(0.178, 0.14)) });
+        put(Target { rot: p.rotation, ..flat(thing, p.translation + p.rotation * Vec3::Y * 0.045, 0.12, TRAY / 2.0 + 0.003) });
     }
     for i in 0..SPOTS {
         put(flat(using(What::Spot(i as u8)), spot(i) + Vec3::Y * 0.012, 0.085, Vec2::splat(0.084)));

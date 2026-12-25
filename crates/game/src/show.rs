@@ -182,7 +182,8 @@ fn slice_at(place: usize, k: usize, n: u16) -> Transform {
     let (col, row, up) = ((n % half) / 2, n % 2, (n / half) as f32);
     let r = |i| rnd(k as i32 * 100 + n as i32, i, 5) - 0.5;
     let at = Vec3::new((col as f32 - 3.5 + up * 0.12) * 0.0395, 0.012 + up * 0.013, (row as f32 - 0.5) * 0.122 + r(0) * 0.006);
-    let turn = Quat::from_rotation_z(0.26) * Quat::from_rotation_y(FRAC_PI_2 + r(1) * 0.12);
+    // 奥の1枚に寄りかからせ、広い面を手前へ向ける
+    let turn = Quat::from_rotation_z(-0.36) * Quat::from_rotation_y(FRAC_PI_2 + r(1) * 0.12);
     pan(place) * Transform::from_translation(at).with_rotation(turn)
 }
 

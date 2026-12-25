@@ -4,7 +4,7 @@
 //! つながっているのはレーンの口4つだけ。1つずつ箱で仕切り、両側に扉があり、2枚が同時には開かない。
 
 use bevy::prelude::*;
-use sim_core::{COUNTER, LANES, PLAYERS, SPOTS, TABLE};
+use sim_core::{COUNTER, LANES, PLACES, PLAYERS, SPOTS, TABLE};
 
 // ---- 厨房 ----
 pub const X0: f32 = -3.0;
@@ -13,7 +13,7 @@ pub const Z1: f32 = 3.4;
 pub const CEIL: f32 = 2.6;
 /// 作業台の高さと奥行き
 pub const COUNTER_Y: f32 = 0.85;
-pub const COUNTER_Z: f32 = 0.96;
+pub const COUNTER_Z: f32 = 1.04;
 /// 作業台の右の端。ここから右の壁までは、客席への扉の前の通路
 pub const COUNTER_X1: f32 = 1.86;
 
@@ -33,13 +33,19 @@ pub const STACKS: [Vec3; 3] =
 /// ネタケース。左どなりのロボットとの間は、皿1枚分だけ空ける
 pub const CASE_X: (f32, f32) = (-1.46, 0.16);
 pub const CASE_MID: f32 = (CASE_X.0 + CASE_X.1) / 2.0;
-pub const TIERS: [f32; 3] = [1.0, 1.29, 1.58];
+pub const TIERS: [f32; 3] = [0.96, 1.27, 1.58];
 pub const PAN_TILT: f32 = 0.30;
+/// ケースの奥行きと、棚の板のまん中
+pub const CASE_DEEP: f32 = 0.50;
+pub const SHELF_Z: f32 = 0.27;
+/// バットの、長いほうと短いほう。長いほうを奥へ向けて置く
+pub const TRAY: Vec2 = Vec2::new(0.350, 0.250);
 /// ケースの `place` 番目の場所に置いたバットの、底の中心。どのネタが入るかは世界が決める
 pub fn pan(place: usize) -> Transform {
-    let col = place % 4;
-    Transform::from_xyz(CASE_MID + (col as f32 - 1.5) * 0.375, TIERS[2 - place / 4] + 0.045, 0.235)
-        .with_rotation(Quat::from_rotation_x(PAN_TILT))
+    const COLS: usize = PLACES / TIERS.len();
+    let col = place % COLS;
+    Transform::from_xyz(CASE_MID + (col as f32 - (COLS as f32 - 1.0) / 2.0) * 0.262, TIERS[2 - place / COLS] + 0.045, SHELF_Z)
+        .with_rotation(Quat::from_rotation_x(PAN_TILT) * Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2))
 }
 
 /// 皿の置き場。作業台の手前いっぱいに、3列で並ぶ。番号は手前の列から、まん中から外へ向かって付ける
@@ -59,7 +65,7 @@ pub const BIN_TOP: f32 = 0.612;
 
 /// 注文のタブレット。中心と、画面の半分の大きさ。ケースの右の横板から腕で出す。
 /// 下の辺が目の高さにあり、後ろのレーンの口を隠さない
-pub const MONITOR: Vec3 = Vec3::new(0.37, 1.68, 0.50);
+pub const MONITOR: Vec3 = Vec3::new(0.37, 1.68, 0.56);
 pub const MONITOR_HALF: Vec2 = Vec2::new(0.195, 0.13);
 /// 画面を向ける相手。作業台に付いて立ったときの目
 const READER: Vec3 = Vec3::new(-0.20, EYE, COUNTER_Z + BODY + 0.08);
@@ -327,6 +333,21 @@ mod tests {
     }
 
     #[test]
+    fn バットは棚に収まりとなりと重ならない() {
+        for i in 0..PLACES {
+            let p = pan(i);
+            for (x, z) in [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)] {
+                let c = p.transform_point(Vec3::new(TRAY.x * x, 0.0, TRAY.y * z));
+                assert!(c.x > CASE_X.0 + 0.0125 && c.x < CASE_X.1 - 0.0125 && c.z > 0.022 && c.z < CASE_DEEP, "場所 {i} {c}");
+            }
+            for j in 0..i {
+                let d = p.translation - pan(j).translation;
+                assert!(d.x.abs() > TRAY.y || d.y.abs() > 0.15, "場所 {i} と {j}");
+            }
+        }
+    }
+
+    #[test]
     fn 皿の置き場は何にも重ならない() {
         let r = crate::shape::DISH_R;
         let spots: Vec<Vec3> = (0..SPOTS).map(spot).collect();
@@ -339,7 +360,7 @@ mod tests {
             }
             assert!(a.xz().distance(ROBOT.xz()) > r + 0.200, "置き場 {i} とロボット");
             // 作業台の手前のふちと、ケースの間に収まる
-            assert!(a.z + r < COUNTER_Z && a.z - r > 0.42, "置き場 {i} {a}");
+            assert!(a.z + r < COUNTER_Z && a.z - r > CASE_DEEP, "置き場 {i} {a}");
         }
         for s in STACKS {
             // 左はロボットの胴（中心から 0.23）、右はケースの横板

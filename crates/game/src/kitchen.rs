@@ -44,7 +44,7 @@ pub fn spawn(mut commands: Commands, look: Res<Look>, mut meshes: ResMut<Assets<
             for x in [CASE_MID - 0.42, CASE_MID + 0.42] {
                 p.spawn((
                     PointLight { intensity: 900.0, range: 1.4, radius: 0.05, color: Color::linear_rgb(1.0, 0.98, 0.93), ..default() },
-                    Transform::from_xyz(x, 1.86, 0.36),
+                    Transform::from_xyz(x, 1.86, 0.43),
                 ));
             }
         },
@@ -191,7 +191,7 @@ fn cabinets(b: &mut Batch) {
 /// 3段のネタケース。バットと切り身は、場所が変わるので show.rs が置く
 fn case(b: &mut Batch) {
     let (x0, x1) = CASE_X;
-    let (mx, w, top, deep) = ((x0 + x1) / 2.0, x1 - x0, 1.96, 0.42);
+    let (mx, w, top, deep) = ((x0 + x1) / 2.0, x1 - x0, 1.96, CASE_DEEP);
     for x in [x0, x1] {
         b.on(Mat::Steel).cuboid(v(x, (COUNTER_Y + top) / 2.0, deep / 2.0), v(0.025, top - COUNTER_Y, deep), 0.004, WHITE);
     }
@@ -200,16 +200,16 @@ fn case(b: &mut Batch) {
     b.on(Mat::Lamp).cuboid(v(mx, top - 0.115, deep - 0.035), v(w - 0.10, 0.012, 0.022), 0.004, WHITE);
     b.on(Mat::Matte).cuboid(v(x1 - 0.16, top - 0.05, deep + 0.0245), v(0.13, 0.05, 0.002), 0.0, PALE);
     for y in TIERS {
-        b.move_to(Transform::from_xyz(mx, y + 0.028, 0.235).with_rotation(Quat::from_rotation_x(PAN_TILT)));
-        b.on(Mat::Steel).cuboid(Vec3::ZERO, v(w - 0.03, 0.008, 0.33), 0.002, WHITE);
-        b.on(Mat::Steel).cuboid(v(0.0, -0.010, 0.166), v(w - 0.03, 0.036, 0.010), 0.003, WHITE);
+        b.move_to(Transform::from_xyz(mx, y + 0.028, SHELF_Z).with_rotation(Quat::from_rotation_x(PAN_TILT)));
+        b.on(Mat::Steel).cuboid(Vec3::ZERO, v(w - 0.03, 0.008, 0.41), 0.002, WHITE);
+        b.on(Mat::Steel).cuboid(v(0.0, -0.010, 0.206), v(w - 0.03, 0.036, 0.010), 0.003, WHITE);
     }
     b.move_to(Transform::IDENTITY);
 }
 
 /// ステンレスのバット。原点は底の中心
 pub fn tray(g: &mut Geo) {
-    let (w, d, deep) = (0.350, 0.270, 0.038);
+    let (w, d, deep) = (TRAY.x, TRAY.y, 0.038);
     g.cuboid(v(0.0, -0.002, 0.0), v(w - 0.02, 0.004, d - 0.02), 0.002, WHITE);
     for s in [-1.0, 1.0] {
         g.cuboid(v(s * (w / 2.0 - 0.008), deep / 2.0, 0.0), v(0.004, deep, d - 0.02), 0.001, WHITE);
