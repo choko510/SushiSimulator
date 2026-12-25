@@ -14,6 +14,8 @@ pub const CEIL: f32 = 2.6;
 /// 作業台の高さと奥行き
 pub const COUNTER_Y: f32 = 0.85;
 pub const COUNTER_Z: f32 = 0.96;
+/// 作業台の右の端。ここから右の壁までは、客席への扉の前の通路
+pub const COUNTER_X1: f32 = 1.86;
 
 /// ロボットのターンテーブルの中心（上の面）
 pub const ROBOT: Vec3 = Vec3::new(-1.90, 0.985, 0.57);
@@ -119,7 +121,7 @@ pub fn flap_open(flap: usize, dish_z: f32) -> f32 {
 /// レーンはまっすぐ客席へ抜けるので、客席は丸ごとレーンに付いて動く。
 /// 客席の x は、レーンのまん中が 2.08 にあるつもりの数に、これを足して書く
 pub const HALL_DX: f32 = LANE_MID - 2.08;
-pub const HALL_LO: Vec3 = Vec3::new(HALL_DX - 5.6, 0.0, -11.6);
+pub const HALL_LO: Vec3 = Vec3::new(HALL_DX - 5.6, 0.0, -12.4);
 pub const HALL_HI: Vec3 = Vec3::new(HALL_DX + 5.2, 2.8, HALL_Z);
 /// 皿の通る台（レーンの島）
 pub const SPINE_X: (f32, f32) = (HALL_DX + 1.66, HALL_DX + 2.50);
@@ -147,12 +149,13 @@ pub enum Room {
 pub fn room(z: f32) -> Room {
     if z > HALL_Z / 2.0 { Room::Kitchen } else { Room::Hall }
 }
-/// 従業員用の扉。部屋ごとの、扉のまん中と、出てきたときに立つ所と向き
+/// 従業員用の扉。2枚の壁の同じ所にある。通路のまん中で、客席側ではカウンター席の後ろの通路に出る
+pub const DOOR_X: f32 = (COUNTER_X1 + X1) / 2.0;
+/// 部屋ごとの、扉のまん中と、出てきたときに立つ所と向き
 pub fn door(r: Room) -> (Vec3, Vec3, f32) {
-    use std::f32::consts::FRAC_PI_2;
     match r {
-        Room::Kitchen => (Vec3::new(X0 + 0.03, 1.02, 2.2), Vec3::new(X0 + 0.75, 0.0, 2.0), -FRAC_PI_2 * 0.75),
-        Room::Hall => (Vec3::new(HALL_DX - 3.4, 1.02, HALL_Z - 0.03), Vec3::new(HALL_DX - 3.2, 0.0, HALL_Z - 0.8), -0.35),
+        Room::Kitchen => (Vec3::new(DOOR_X, 1.02, 0.03), Vec3::new(DOOR_X, 0.0, 0.80), 2.1),
+        Room::Hall => (Vec3::new(DOOR_X, 1.02, HALL_Z - 0.03), Vec3::new(DOOR_X, 0.0, HALL_Z - 0.80), 0.20),
     }
 }
 pub fn start(player: u8) -> Vec3 {
@@ -160,11 +163,14 @@ pub fn start(player: u8) -> Vec3 {
 }
 
 /// 歩けない所（x の幅、z の幅）
-const KITCHEN_BLOCKS: [(Vec2, Vec2); 2] = [
+const KITCHEN_BLOCKS: [(Vec2, Vec2); 3] = [
+    (Vec2::new(X0, COUNTER_X1), Vec2::new(0.0, COUNTER_Z)),
     (Vec2::new(0.9, X1), Vec2::new(2.45, Z1)),
     (Vec2::new(BIN.x - BIN_HALF.x, BIN.x + BIN_HALF.x), Vec2::new(BIN.z - BIN_HALF.y, BIN.z + BIN_HALF.y)),
 ];
-const HALL_BLOCKS: [(Vec2, Vec2); 3] = [
+const HALL_BLOCKS: [(Vec2, Vec2); 4] = [
+    // 奥の壁の棚
+    (Vec2::new(HALL_DX - 1.4, HALL_DX + 1.0), Vec2::new(HALL_LO.z, HALL_LO.z + 0.34)),
     (Vec2::new(HALL_DX + 0.22, SPINE_X.0), Vec2::new(-10.95, HALL_Z)),
     (Vec2::new(SPINE_X.0, HALL_DX + 3.45), Vec2::new(SPINE_END, HALL_Z)),
     (Vec2::new(HALL_LO.x, HALL_DX - 4.05), Vec2::new(-11.3, -2.0)),
@@ -172,7 +178,7 @@ const HALL_BLOCKS: [(Vec2, Vec2); 3] = [
 /// 壁と家具に沿って滑らせる
 pub fn walk(p: Vec3) -> Vec3 {
     let (lo, hi, blocks): (_, _, &[(Vec2, Vec2)]) = match room(p.z) {
-        Room::Kitchen => (Vec2::new(X0, COUNTER_Z), Vec2::new(X1, Z1), &KITCHEN_BLOCKS),
+        Room::Kitchen => (Vec2::new(X0, 0.0), Vec2::new(X1, Z1), &KITCHEN_BLOCKS),
         Room::Hall => (HALL_LO.xz(), HALL_HI.xz(), &HALL_BLOCKS),
     };
     let mut q = p.xz().clamp(lo + BODY, hi - BODY);
@@ -281,7 +287,42 @@ mod tests {
             let p = Vec3::new(r(0) * 8.0 - 4.0, 0.0, r(1) * 4.5 - 0.5);
             let q = walk(p);
             assert_eq!(room(q.z), Room::Kitchen);
-            assert!(q.z >= COUNTER_Z + BODY - 1e-3 && (walk(q) - q).length() < 1e-3, "{p} → {q}");
+            assert!(q.z >= BODY - 1e-3 && (walk(q) - q).length() < 1e-3, "{p} → {q}");
+            // 作業台の上には乗らない
+            assert!(q.z >= COUNTER_Z + BODY - 1e-3 || q.x >= COUNTER_X1 + BODY - 1e-3, "{p} → {q}");
+        }
+    }
+
+    #[test]
+    fn 扉まで歩いて行け客席を回れる() {
+        // 立っている所から、10cm ずつ歩いて行ける所を全部たどる
+        let reach = |from: Vec3| {
+            let key = |p: Vec3| ((p.x * 10.0).round() as i32, (p.z * 10.0).round() as i32);
+            let (mut seen, mut next) = (std::collections::BTreeSet::from([key(from)]), vec![from]);
+            while let Some(p) = next.pop() {
+                for d in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+                    let q = walk(p + d * 0.1);
+                    if seen.insert(key(q)) {
+                        next.push(q);
+                    }
+                }
+            }
+            move |to: Vec3| {
+                let (x, z) = key(to);
+                (-1..=1).any(|i| (-1..=1).any(|j| seen.contains(&(x + i, z + j))))
+            }
+        };
+        for r in [Room::Kitchen, Room::Hall] {
+            let (_, at, _) = door(r);
+            assert!((walk(at) - at).length() < 1e-3 && room(at.z) == r, "扉から出て立つ所 {at}");
+        }
+        let kitchen = reach(start(0));
+        assert!(kitchen(door(Room::Kitchen).1) && kitchen(Vec3::new(ROBOT.x, 0.0, COUNTER_Z + BODY)));
+        let hall = reach(door(Room::Hall).1);
+        for seat in 1..=SEATS {
+            // カウンター席は椅子の後ろ、ボックス席は机の横の通路
+            let x = if seat <= COUNTER { HALL_DX + 3.8 } else { HALL_DX - 0.3 };
+            assert!(hall(Vec3::new(x, 0.0, seat_z(seat))), "席 {seat}");
         }
     }
 

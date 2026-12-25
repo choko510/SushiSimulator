@@ -108,7 +108,7 @@ pub fn targets(r: Room) -> Vec<Target> {
     let flat = |thing, at: Vec3, r: f32, half: Vec2| Target { thing, at, r, rot: Quat::IDENTITY, half };
     let stand = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     let (d, _, _) = door(r);
-    let turn = if r == Room::Kitchen { Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) } else { Quat::from_rotation_y(std::f32::consts::PI) };
+    let turn = if r == Room::Kitchen { Quat::IDENTITY } else { Quat::from_rotation_y(std::f32::consts::PI) };
     let out = turn * Vec3::Z * 0.05;
     let mut v = vec![Target { thing: Thing::Door, at: d + out, r: 0.45, rot: turn * stand, half: Vec2::new(0.47, 1.0) }];
     if r == Room::Hall {

@@ -1,6 +1,6 @@
 //! 決まった視点の撮影（`--shots`）と計測（`--bench`）。前と見比べるため、視点は変えない。
 
-use crate::layout::{HALL_DX, LANE_MID};
+use crate::layout::{DOOR_X, HALL_DX, LANE_MID};
 use crate::player::{Eye, Peek};
 use crate::sim::Game;
 use crate::ui::Hud;
@@ -35,13 +35,15 @@ pub fn views() -> Vec<View> {
         v("sushi", [-0.22, 1.14, 1.18], [-0.26, 0.87, 0.85]),
         v("lanes", [LANE_MID, 1.56, 1.35], [LANE_MID - 0.12, 1.36, 0.0]),
         v("kitchen_back", [2.6, 1.70, 0.95], [-1.6, 0.95, 2.4]),
+        // 作業場から見た、客席への扉と通路
+        v("exit", [0.55, 1.56, 1.95], [DOOR_X - 0.10, 1.05, 0.0]),
         // 作業台を背にして見た、ゴミ箱。選んでいる印も写す
         v("bin", [-0.95, 1.56, 1.25], [-0.36, 0.42, 2.16]),
         // 客席。hall1〜4.jpg に近い構図
         v("hall", [HALL_DX - 1.55, 1.62, -10.9], [HALL_DX + 0.75, 0.92, -5.6]),
         v("booth", [HALL_DX - 0.72, 1.45, -4.05], [HALL_DX + 1.30, 0.72, -3.15]),
         v("counter", [HALL_DX + 4.55, 2.05, -9.9], [HALL_DX + 2.30, 0.80, -4.6]),
-        v("hall_door", [HALL_DX - 1.6, 1.56, -5.4], [HALL_DX - 1.0, 1.25, -1.06]),
+        v("hall_door", [HALL_DX + 4.2, 1.56, -5.0], [DOOR_X - 0.15, 1.20, -1.06]),
         // 客席から、レーンの口をのぞき込む。厨房が見えてはいけない
         v("peek", [LANE_MID, 1.24, -1.75], [LANE_MID, 1.23, 0.0]),
         // 遊ぶときの字も入れる

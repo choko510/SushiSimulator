@@ -68,7 +68,7 @@ fn shell(b: &mut Batch) {
         b.on(Mat::Matte).cuboid(v(k.x, k.y, HALL_Z + WALL / 2.0), v(r.width(), r.height(), WALL), 0.0, PAINT);
     }
     // 腰の高さまでの木の板。レーンの島と扉は避ける
-    for (x0, x1) in [(lo.x, HALL_DX - 3.9), (HALL_DX - 2.9, SPINE_X.0), (SPINE_X.1, hi.x)] {
+    for (x0, x1) in [(lo.x, SPINE_X.0), (SPINE_X.1, DOOR_X - 0.5), (DOOR_X + 0.5, hi.x)] {
         b.on(Mat::Wood).cuboid(v((x0 + x1) / 2.0, 0.55, HALL_Z - 0.01), v(x1 - x0, 1.10, 0.02), 0.003, ASH);
         b.on(Mat::Wood).cuboid(v((x0 + x1) / 2.0, 1.115, HALL_Z - 0.018), v(x1 - x0, 0.03, 0.036), 0.006, ASH);
     }
@@ -117,7 +117,7 @@ fn shell(b: &mut Batch) {
     b.on(Mat::Matte).cuboid(at - Vec3::Z * 0.006, v(0.88, 2.02, 0.04), 0.005, [0.45, 0.42, 0.36]);
     b.on(Mat::Steel).rod(at + v(0.35, -0.10, -0.07), at + v(0.35, 0.14, -0.07), 0.011, WHITE);
     back(b, Mat::Sign, at + v(0.0, 0.42, -0.0275), Vec2::new(0.19, 0.0475), Sign::Staff);
-    back(b, Mat::Sign, v(HALL_DX + 4.4, 2.32, HALL_Z - 0.012), Vec2::new(0.18, 0.06), Sign::Exit);
+    back(b, Mat::Sign, v(DOOR_X + 0.85, 2.32, HALL_Z - 0.012), Vec2::new(0.18, 0.06), Sign::Exit);
 }
 /// 客席の側（-z）を向いた札
 fn back(b: &mut Batch, m: Mat, c: Vec3, h: Vec2, s: Sign) {
