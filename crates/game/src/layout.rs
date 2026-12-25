@@ -55,11 +55,15 @@ pub const BIN: Vec3 = Vec3::new(-0.36, 0.0, 2.16);
 pub const BIN_HALF: Vec2 = Vec2::new(0.206, 0.149);
 pub const BIN_TOP: f32 = 0.612;
 
-/// 注文のモニター。中心と、画面の半分の大きさ
-pub const MONITOR: Vec3 = Vec3::new(1.27, 1.47, 0.16);
-pub const MONITOR_HALF: Vec2 = Vec2::new(0.225, 0.15);
+/// 注文のタブレット。中心と、画面の半分の大きさ。ケースの右の横板から腕で出す。
+/// 下の辺が目の高さにあり、後ろのレーンの口を隠さない
+pub const MONITOR: Vec3 = Vec3::new(0.37, 1.68, 0.50);
+pub const MONITOR_HALF: Vec2 = Vec2::new(0.195, 0.13);
+/// 画面を向ける相手。作業台に付いて立ったときの目
+const READER: Vec3 = Vec3::new(-0.20, EYE, COUNTER_Z + BODY + 0.08);
 pub fn monitor() -> Transform {
-    Transform::from_translation(MONITOR).with_rotation(Quat::from_rotation_y(0.12) * Quat::from_rotation_x(-0.10))
+    // 画面は +z を向いているので、裏へ向かって looking_at する
+    Transform::from_translation(MONITOR).looking_at(MONITOR * 2.0 - READER, Vec3::Y)
 }
 /// モニターの見出しの割合と、注文1行の割合
 pub const HEAD: f32 = 0.20;
@@ -68,8 +72,9 @@ pub const ROW: f32 = 0.20;
 // ---- レーン ----
 /// 皿の乗る面の高さ
 pub const LANE_Y: [f32; 2] = [1.06, 1.34];
-/// ボックス席の側、カウンター席の側
-pub const LANE_X: [f32; 2] = [1.87, 2.29];
+/// ボックス席の側、カウンター席の側。ネタケースのすぐ右
+pub const LANE_MID: f32 = 0.75;
+pub const LANE_X: [f32; 2] = [LANE_MID - 0.18, LANE_MID + 0.18];
 /// 口の大きさ
 pub const MOUTH: Vec2 = Vec2::new(0.24, 0.17);
 /// 厨房の中で、皿を置くところ
@@ -111,10 +116,13 @@ pub fn flap_open(flap: usize, dish_z: f32) -> f32 {
 }
 
 // ---- 客席 ----
-pub const HALL_LO: Vec3 = Vec3::new(-5.6, 0.0, -11.6);
-pub const HALL_HI: Vec3 = Vec3::new(5.2, 2.8, HALL_Z);
+/// レーンはまっすぐ客席へ抜けるので、客席は丸ごとレーンに付いて動く。
+/// 客席の x は、レーンのまん中が 2.08 にあるつもりの数に、これを足して書く
+pub const HALL_DX: f32 = LANE_MID - 2.08;
+pub const HALL_LO: Vec3 = Vec3::new(HALL_DX - 5.6, 0.0, -11.6);
+pub const HALL_HI: Vec3 = Vec3::new(HALL_DX + 5.2, 2.8, HALL_Z);
 /// 皿の通る台（レーンの島）
-pub const SPINE_X: (f32, f32) = (1.66, 2.50);
+pub const SPINE_X: (f32, f32) = (HALL_DX + 1.66, HALL_DX + 2.50);
 pub const SPINE_END: f32 = -10.9;
 pub const BOOTH: f32 = 1.5;
 pub const STOOL: f32 = 0.86;
@@ -144,7 +152,7 @@ pub fn door(r: Room) -> (Vec3, Vec3, f32) {
     use std::f32::consts::FRAC_PI_2;
     match r {
         Room::Kitchen => (Vec3::new(X0 + 0.03, 1.02, 2.2), Vec3::new(X0 + 0.75, 0.0, 2.0), -FRAC_PI_2 * 0.75),
-        Room::Hall => (Vec3::new(-3.4, 1.02, HALL_Z - 0.03), Vec3::new(-3.2, 0.0, HALL_Z - 0.8), -0.35),
+        Room::Hall => (Vec3::new(HALL_DX - 3.4, 1.02, HALL_Z - 0.03), Vec3::new(HALL_DX - 3.2, 0.0, HALL_Z - 0.8), -0.35),
     }
 }
 pub fn start(player: u8) -> Vec3 {
@@ -157,9 +165,9 @@ const KITCHEN_BLOCKS: [(Vec2, Vec2); 2] = [
     (Vec2::new(BIN.x - BIN_HALF.x, BIN.x + BIN_HALF.x), Vec2::new(BIN.z - BIN_HALF.y, BIN.z + BIN_HALF.y)),
 ];
 const HALL_BLOCKS: [(Vec2, Vec2); 3] = [
-    (Vec2::new(0.22, SPINE_X.0), Vec2::new(-10.95, HALL_Z)),
-    (Vec2::new(SPINE_X.0, 3.45), Vec2::new(SPINE_END, HALL_Z)),
-    (Vec2::new(-5.6, -4.05), Vec2::new(-11.3, -2.0)),
+    (Vec2::new(HALL_DX + 0.22, SPINE_X.0), Vec2::new(-10.95, HALL_Z)),
+    (Vec2::new(SPINE_X.0, HALL_DX + 3.45), Vec2::new(SPINE_END, HALL_Z)),
+    (Vec2::new(HALL_LO.x, HALL_DX - 4.05), Vec2::new(-11.3, -2.0)),
 ];
 /// 壁と家具に沿って滑らせる
 pub fn walk(p: Vec3) -> Vec3 {
@@ -240,7 +248,7 @@ mod tests {
                         let m = mouth(l);
                         for i in 0..25 {
                             let hole = m.min + m.size() * Vec2::new((i % 5) as f32 + 0.5, (i / 5) as f32 + 0.5) / 5.0;
-                            for eye in [Vec3::new(2.08, 1.2, -1.3), Vec3::new(1.87, 1.12, -1.6), Vec3::new(2.3, 1.45, -4.0), Vec3::new(0.0, 1.56, -3.0)] {
+                            for eye in [Vec3::new(LANE_MID, 1.2, -1.3), Vec3::new(LANE_X[0], 1.12, -1.6), Vec3::new(LANE_X[1], 1.45, -4.0), Vec3::new(HALL_DX, 1.56, -3.0)] {
                                 let dir = hole.extend(HALL_Z) - eye;
                                 let far = eye + dir * ((1.0 - eye.z) / dir.z);
                                 lines += 1;
@@ -253,7 +261,7 @@ mod tests {
         }
         assert!(lines > 100_000);
         // 確かめ方が働いていること：扉がどちらも開いていれば、まっすぐ見通せる
-        let (a, b) = (Vec3::new(1.87, 1.12, -2.0), Vec3::new(1.87, 1.12, 1.0));
+        let (a, b) = (Vec3::new(LANE_X[0], 1.12, -2.0), Vec3::new(LANE_X[0], 1.12, 1.0));
         assert!(!sees(a, b, None));
         assert!(mouth(0).contains(a.xy()) && mouth(0).contains(b.xy()));
     }
@@ -309,6 +317,38 @@ mod tests {
         assert!(BIN.z - BIN_HALF.y - BODY - stand.z > 0.45);
         // ゴミ箱の中には立てない
         assert!((walk(BIN) - BIN).length() > BODY);
+    }
+
+    #[test]
+    fn タブレットは作業場を向きレーンを隠さない() {
+        let m = monitor();
+        let face = m.rotation * Vec3::Z;
+        let left = (0..SPOTS).map(|i| spot(i).x).fold(f32::MAX, f32::min);
+        // 皿の置き場のどこで働いていても、画面が読める。手も届く（左端の列だけは、10cm ほど右へ寄る）
+        for i in 0..SPOTS {
+            let eye = Vec3::new(spot(i).x, EYE, COUNTER_Z + BODY);
+            let to = eye - MONITOR;
+            assert!(to.normalize().dot(face) > 0.6, "置き場 {i}");
+            let step = if spot(i).x < left + 0.01 { 0.12 } else { 0.0 };
+            assert!(to.length() < crate::player::Feel::default().reach + step, "置き場 {i} {}m", to.length());
+        }
+        let corner = |x: f32, y: f32| m.transform_point((MONITOR_HALF + 0.018).extend(-0.031) * Vec3::new(x, y, 1.0));
+        for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let c = corner(x, y);
+            assert!(c.x > CASE_X.1 + 0.0125, "ケースに食い込む {c}");
+        }
+        // レーンの前に立ったとき、どの口も画面に隠れない
+        let eye = Vec3::new(LANE_MID, EYE, COUNTER_Z + BODY);
+        for l in 0..LANES {
+            let r = mouth(l);
+            for p in [r.min, r.max, Vec2::new(r.min.x, r.max.y), Vec2::new(r.max.x, r.min.y)] {
+                let d = p.extend(0.0) - eye;
+                let hit = m.compute_affine().inverse().transform_point3(eye + d * ((MONITOR - eye).dot(face) / d.dot(face)));
+                assert!(hit.xy().abs().cmpgt(MONITOR_HALF + 0.018).any(), "レーン {l}");
+            }
+            // 口と受け台は、ケースと重ならない
+            assert!(r.min.x - 0.014 > CASE_X.1 + 0.0125);
+        }
     }
 
     #[test]

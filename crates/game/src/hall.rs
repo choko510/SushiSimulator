@@ -38,14 +38,14 @@ pub fn spawn(mut commands: Commands, look: Res<Look>, mut meshes: ResMut<Assets<
     }
     // 格子の間仕切り
     for i in [2, 4] {
-        lattice(&mut b, 0.95, seat_z(COUNTER + 1 + i) + BOOTH / 2.0);
+        lattice(&mut b, HALL_DX + 0.95, seat_z(COUNTER + 1 + i) + BOOTH / 2.0);
     }
-    lattice(&mut b, -4.85, -2.85 - 1.5 * BOOTH);
+    lattice(&mut b, HALL_DX - 4.85, -2.85 - 1.5 * BOOTH);
     commands.spawn((Name::new("客席"), Inside(Room::Hall), Transform::default(), Visibility::default())).with_children(|p| {
         b.spawn(p, &look, &mut meshes);
         let warm = Color::linear_rgb(1.0, 0.86, 0.68);
         for (i, (x, z)) in [(-2.2, -2.8), (-2.2, -6.0), (-2.2, -9.2), (3.2, -2.8), (3.2, -6.0), (3.2, -9.2)].into_iter().enumerate() {
-            p.spawn(down_light(v(x, HALL_HI.y - 0.05, z), 19_000.0, warm, i % 3 != 2));
+            p.spawn(down_light(v(HALL_DX + x, HALL_HI.y - 0.05, z), 19_000.0, warm, i % 3 != 2));
         }
         // 窓からの昼の光
         for z in [-3.6, -6.6, -9.4] {
@@ -68,7 +68,7 @@ fn shell(b: &mut Batch) {
         b.on(Mat::Matte).cuboid(v(k.x, k.y, HALL_Z + WALL / 2.0), v(r.width(), r.height(), WALL), 0.0, PAINT);
     }
     // 腰の高さまでの木の板。レーンの島と扉は避ける
-    for (x0, x1) in [(lo.x, -3.9), (-2.9, SPINE_X.0), (SPINE_X.1, hi.x)] {
+    for (x0, x1) in [(lo.x, HALL_DX - 3.9), (HALL_DX - 2.9, SPINE_X.0), (SPINE_X.1, hi.x)] {
         b.on(Mat::Wood).cuboid(v((x0 + x1) / 2.0, 0.55, HALL_Z - 0.01), v(x1 - x0, 1.10, 0.02), 0.003, ASH);
         b.on(Mat::Wood).cuboid(v((x0 + x1) / 2.0, 1.115, HALL_Z - 0.018), v(x1 - x0, 0.03, 0.036), 0.006, ASH);
     }
@@ -76,8 +76,8 @@ fn shell(b: &mut Batch) {
     b.on(Mat::Wood).cuboid(v(hi.x - 0.01, 0.55, c.z), v(0.02, 1.10, s.z), 0.0, ASH);
     b.on(Mat::Matte).cuboid(v(c.x, c.y, lo.z - 0.03), v(s.x, s.y, 0.06), 0.0, PAINT);
     // 奥の壁の、木の棚
-    b.on(Mat::Wood).cuboid(v(-0.2, 1.4, lo.z + 0.16), v(2.4, 2.8, 0.32), 0.004, OAK);
-    for x in [-0.8, 0.4] {
+    b.on(Mat::Wood).cuboid(v(HALL_DX - 0.2, 1.4, lo.z + 0.16), v(2.4, 2.8, 0.32), 0.004, OAK);
+    for x in [HALL_DX - 0.8, HALL_DX + 0.4] {
         b.on(Mat::Wood).cuboid(v(x, 1.35, lo.z + 0.325), v(1.19, 1.25, 0.018), 0.004, OAK);
         b.on(Mat::Wood).cuboid(v(x, 0.36, lo.z + 0.325), v(1.19, 0.68, 0.018), 0.004, OAK);
     }
@@ -96,13 +96,13 @@ fn shell(b: &mut Batch) {
     // 天井の埋め込みの灯りと、空調
     for i in 0..6 {
         for j in 0..6 {
-            let at = v(-4.7 + i as f32 * 1.85, hi.y, -2.0 - j as f32 * 1.75);
+            let at = v(HALL_DX - 4.7 + i as f32 * 1.85, hi.y, -2.0 - j as f32 * 1.75);
             b.on(Mat::Matte).lathe(at - Vec3::Y * 0.006, &[(0.052, 0.0), (0.072, 0.0), (0.074, 0.006)], 28, [0.8, 0.8, 0.78]);
             b.on(Mat::Warm).lathe(at - Vec3::Y * 0.004, &[(0.0, 0.0), (0.054, 0.0)], 28, WHITE);
         }
     }
     for (x, z) in [(-2.4, -4.4), (3.3, -7.8)] {
-        let at = v(x, hi.y - 0.015, z);
+        let at = v(HALL_DX + x, hi.y - 0.015, z);
         b.on(Mat::Gloss).cuboid(at, v(0.84, 0.03, 0.84), 0.010, PAINT);
         for i in 0..7 {
             b.on(Mat::Matte).cuboid(at + v(0.0, -0.016, -0.18 + i as f32 * 0.06), v(0.42, 0.004, 0.022), 0.0, GRAY);
@@ -117,7 +117,7 @@ fn shell(b: &mut Batch) {
     b.on(Mat::Matte).cuboid(at - Vec3::Z * 0.006, v(0.88, 2.02, 0.04), 0.005, [0.45, 0.42, 0.36]);
     b.on(Mat::Steel).rod(at + v(0.35, -0.10, -0.07), at + v(0.35, 0.14, -0.07), 0.011, WHITE);
     back(b, Mat::Sign, at + v(0.0, 0.42, -0.0275), Vec2::new(0.19, 0.0475), Sign::Staff);
-    back(b, Mat::Sign, v(4.4, 2.32, HALL_Z - 0.012), Vec2::new(0.18, 0.06), Sign::Exit);
+    back(b, Mat::Sign, v(HALL_DX + 4.4, 2.32, HALL_Z - 0.012), Vec2::new(0.18, 0.06), Sign::Exit);
 }
 /// 客席の側（-z）を向いた札
 fn back(b: &mut Batch, m: Mat, c: Vec3, h: Vec2, s: Sign) {
@@ -202,19 +202,19 @@ fn tablet(b: &mut Batch, at: Vec3, face: Vec3) {
 
 /// カウンター席1つ
 fn stool(b: &mut Batch, seat: u8) {
-    let (z, x0, x1) = (seat_z(seat), SPINE_X.1, 3.02);
+    let (z, x0, x1) = (seat_z(seat), SPINE_X.1, HALL_DX + 3.02);
     let y = 0.72;
     b.on(Mat::Wood).cuboid(v((x0 + x1) / 2.0, y - 0.02, z), v(x1 - x0, 0.04, STOOL), 0.0, TOP);
     b.on(Mat::Gloss).cuboid(v(x1 + 0.004, y - 0.02, z), v(0.012, 0.044, STOOL), 0.004, TOP);
     // となりとの、曇った仕切り
     let side = z + STOOL / 2.0;
-    b.on(Mat::Frost).cuboid(v(2.76, y + 0.19, side), v(0.44, 0.38, 0.008), 0.002, WHITE);
-    plate(b, Mat::Sign, v(2.93, y + 0.32, side - 0.006), Vec3::NEG_X * 0.042, Vec3::Y * 0.042, Sign::Seat(seat));
+    b.on(Mat::Frost).cuboid(v(HALL_DX + 2.76, y + 0.19, side), v(0.44, 0.38, 0.008), 0.002, WHITE);
+    plate(b, Mat::Sign, v(HALL_DX + 2.93, y + 0.32, side - 0.006), Vec3::NEG_X * 0.042, Vec3::Y * 0.042, Sign::Seat(seat));
     plate(b, Mat::Sign, v(x1 + 0.011, y - 0.02, z), Vec3::NEG_Z * 0.018, Vec3::Y * 0.018, Sign::Seat(seat));
-    tablet(b, v(2.60, y, z - 0.20), v(1.0, 0.0, 0.25));
-    table_set(b, v(2.53, y, z + 0.02), 1.0);
+    tablet(b, v(HALL_DX + 2.60, y, z - 0.20), v(1.0, 0.0, 0.25));
+    table_set(b, v(HALL_DX + 2.53, y, z + 0.02), 1.0);
     // 椅子
-    let (x, w, d) = (3.27, 0.40, 0.40);
+    let (x, w, d) = (HALL_DX + 3.27, 0.40, 0.40);
     b.on(Mat::Vinyl).cuboid(v(x, 0.44, z), v(w - 0.02, 0.05, d - 0.02), 0.020, [0.16, 0.27, 0.31]);
     b.on(Mat::Wood).cuboid(v(x, 0.405, z), v(w, 0.035, d), 0.008, ASH);
     for sz in [-1.0, 1.0] {

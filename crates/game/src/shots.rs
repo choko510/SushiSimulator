@@ -1,5 +1,6 @@
 //! 決まった視点の撮影（`--shots`）と計測（`--bench`）。前と見比べるため、視点は変えない。
 
+use crate::layout::{HALL_DX, LANE_MID};
 use crate::player::{Eye, Peek};
 use crate::sim::Game;
 use crate::ui::Hud;
@@ -32,18 +33,20 @@ pub fn views() -> Vec<View> {
         v("case", [-0.65, 1.62, 1.00], [-0.65, 1.25, 0.20]),
         // 皿と寿司の接写
         v("sushi", [-0.22, 1.14, 1.18], [-0.26, 0.87, 0.85]),
-        v("lanes", [1.75, 1.56, 1.35], [2.02, 1.32, 0.0]),
+        v("lanes", [LANE_MID, 1.56, 1.35], [LANE_MID - 0.12, 1.36, 0.0]),
         v("kitchen_back", [2.6, 1.70, 0.95], [-1.6, 0.95, 2.4]),
         // 作業台を背にして見た、ゴミ箱。選んでいる印も写す
         v("bin", [-0.95, 1.56, 1.25], [-0.36, 0.42, 2.16]),
         // 客席。hall1〜4.jpg に近い構図
-        v("hall", [-1.55, 1.62, -10.9], [0.75, 0.92, -5.6]),
-        v("booth", [-0.72, 1.45, -4.05], [1.30, 0.72, -3.15]),
-        v("counter", [4.55, 2.05, -9.9], [2.30, 0.80, -4.6]),
-        v("hall_door", [-1.6, 1.56, -5.4], [-1.0, 1.25, -1.06]),
+        v("hall", [HALL_DX - 1.55, 1.62, -10.9], [HALL_DX + 0.75, 0.92, -5.6]),
+        v("booth", [HALL_DX - 0.72, 1.45, -4.05], [HALL_DX + 1.30, 0.72, -3.15]),
+        v("counter", [HALL_DX + 4.55, 2.05, -9.9], [HALL_DX + 2.30, 0.80, -4.6]),
+        v("hall_door", [HALL_DX - 1.6, 1.56, -5.4], [HALL_DX - 1.0, 1.25, -1.06]),
         // 客席から、レーンの口をのぞき込む。厨房が見えてはいけない
-        v("peek", [2.08, 1.24, -1.75], [2.08, 1.23, 0.0]),
+        v("peek", [LANE_MID, 1.24, -1.75], [LANE_MID, 1.23, 0.0]),
         // 遊ぶときの字も入れる
+        // 作業場で顔を上げ、タブレットとレーンを見たところ
+        v("order", [-0.20, 1.56, 1.35], [0.45, 1.42, 0.30]),
         v("hud", [-0.75, 1.56, 1.55], [-0.85, 1.05, 0.30]),
         // 置き場が全部埋まったところ。世界を変えるので、最後に撮る
         v("plates", [-0.36, 1.85, 1.95], [-0.36, 0.90, 0.55]),
@@ -94,7 +97,7 @@ fn shoot(
         *t = Transform::from_translation(v.eye).looking_at(v.look, Vec3::Y);
     }
     for mut h in &mut hud {
-        *h = if matches!(v.name, "hud" | "bin") { Visibility::Inherited } else { Visibility::Hidden };
+        *h = if matches!(v.name, "hud" | "bin" | "order") { Visibility::Inherited } else { Visibility::Hidden };
     }
     peek.0 = v.name == "peek";
     if !calm.ready() {

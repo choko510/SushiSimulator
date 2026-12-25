@@ -265,7 +265,7 @@ fn kitchen_glow(p: Vec3, n: Vec3) -> Vec3 {
 fn hall_glow(p: Vec3, n: Vec3) -> Vec3 {
     if n.y < -0.5 {
         let cell = |v: f32| (v / 1.8).rem_euclid(1.0) - 0.5;
-        let lit = Vec2::new(cell(p.x), cell(p.z)).length() < 0.09;
+        let lit = Vec2::new(cell(p.x - HALL_DX), cell(p.z)).length() < 0.09;
         return if lit { Vec3::new(9000.0, 7600.0, 5600.0) } else { Vec3::new(95.0, 90.0, 82.0) };
     }
     if n.y > 0.5 {
@@ -357,7 +357,7 @@ pub fn setup(
             Vec3::new(0.2, 1.35, 1.5),
             kitchen_glow,
         )),
-        hall_env: images.add(surround(HALL_LO, HALL_HI, Vec3::new(0.5, 1.4, -6.0), hall_glow)),
+        hall_env: images.add(surround(HALL_LO, HALL_HI, Vec3::new(HALL_DX + 0.5, 1.4, -6.0), hall_glow)),
     };
     commands.insert_resource(look);
 }

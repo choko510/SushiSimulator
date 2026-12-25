@@ -251,14 +251,19 @@ fn robot(b: &mut Batch) {
     );
 }
 
-/// モニターの枠と腕。画面は ui.rs
+/// タブレットの枠と、ケースの横板から出る腕。画面は ui.rs
 fn monitor_arm(b: &mut Batch) {
     b.move_to(monitor());
     let h = MONITOR_HALF;
     b.on(Mat::Gloss).cuboid(v(0.0, 0.0, -0.016), v(h.x * 2.0 + 0.036, h.y * 2.0 + 0.036, 0.030), 0.012, BLACK);
     b.move_to(Transform::IDENTITY);
-    b.on(Mat::Matte).rod(MONITOR - Vec3::Z * 0.03, v(MONITOR.x, MONITOR.y, 0.0), 0.018, BLACK);
-    b.on(Mat::Matte).cuboid(v(MONITOR.x, MONITOR.y, 0.006), v(0.10, 0.14, 0.012), 0.004, BLACK);
+    let side = v(CASE_X.1 + 0.0125, MONITOR.y, 0.20);
+    let (back, elbow) = (monitor().transform_point(-Vec3::Z * 0.03), side + v(0.115, 0.0, 0.05));
+    let g = b.on(Mat::Matte);
+    g.cuboid(side + Vec3::X * 0.005, v(0.010, 0.12, 0.09), 0.003, BLACK);
+    g.rod(side, elbow, 0.013, BLACK);
+    g.rod(elbow - Vec3::Y * 0.022, elbow + Vec3::Y * 0.022, 0.019, BLACK);
+    g.rod(elbow, back, 0.013, BLACK);
 }
 
 /// レーンの台、口の枠、札
@@ -282,7 +287,7 @@ fn lanes(b: &mut Batch) {
         let (s, h) = (v(c.x, m.max.y + 0.042, 0.012), Vec2::new(0.112, 0.028));
         front(b, Mat::Sign, s, h, Sign::Goal(i % 2));
     }
-    let at = v(2.08, 1.86, 0.045);
+    let at = v(LANE_MID, 1.76, 0.045);
     b.on(Mat::Matte).cuboid(at - Vec3::Z * 0.024, v(0.70, 0.19, 0.045), 0.006, PALE);
     front(b, Mat::SignLit, at, Vec2::new(0.335, 0.08375), Sign::Main);
 }
